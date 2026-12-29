@@ -1,905 +1,4206 @@
-<!-- ... existing code ... -->
-      <!-- 左上浮動控制提示與縮放 -->
-      <div class="absolute top-3 left-3 flex items-center gap-1.5 pointer-events-auto">
-        <button id="btnZoomIn" class="aw-btn bg-white text-slate-800 w-9 h-9 text-lg">＋</button>
-        <button id="btnZoomOut" class="aw-btn bg-white text-slate-800 w-9 h-9 text-lg">－</button>
-        <button id="btnCenterMap" class="aw-btn bg-white text-slate-800 px-2.5 h-9 text-xs">🎯 置中</button>
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>大戰略SSB2 × Advance Wars 風格 MVP 戰棋原型</title>
+  <style>
+    :root {
+      --ink: #1e293b;
+      --ink-dark: #0f172a;
+      --bg-sky: #bae6fd;
+      --panel-bg: #ffffff;
+      --blue-main: #2563eb;
+      --blue-light: #60a5fa;
+      --red-main: #dc2626;
+      --red-light: #f87171;
+      --amber: #fbbf24;
+      --emerald: #34d399;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      background: linear-gradient(180deg, #7dd3fc 0%, #bae6fd 100%);
+      color: var(--ink);
+    }
+
+    /* Advance Wars 玩具感立體元件 */
+    .aw-panel {
+      background: var(--panel-bg);
+      border: 3px solid var(--ink-dark);
+      border-radius: var(--radius);
+      box-shadow: 0 5px 0 var(--ink-dark);
+    }
+
+    .aw-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      border: 2.5px solid var(--ink-dark);
+      border-radius: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--ink-dark);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .aw-btn:hover:not(:disabled) { filter: brightness(1.06); }
+    .aw-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink-dark); }
+    .aw-btn:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.5); }
+
+    .aw-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      border: 2.5px solid var(--ink-dark);
+      border-radius: 999px;
+      font-weight: 800;
+      box-shadow: 0 2px 0 var(--ink-dark);
+    }
+
+    /* 主版面配置 */
+    .app-shell {
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+    }
+
+    /* 頂部 HUD */
+    .top-hud {
+      flex-shrink: 0;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: linear-gradient(180deg, #fef08a 0%, #fde047 100%);
+      border-bottom: 3.5px solid var(--ink-dark);
+      z-index: 20;
+    }
+
+    .hud-group {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    }
+
+    .faction-badge {
+      padding: 5px 12px; font-size: 14px; color: #fff;
+    }
+
+    .res-chip {
+      background: #fff; padding: 4px 10px; font-size: 13px;
+    }
+
+    .hud-btn {
+      padding: 5px 10px; font-size: 13px; background: #fff; color: var(--ink-dark);
+    }
+    .hud-btn.active { background: #38bdf8; color: #0f172a; }
+    .hud-btn.end-turn { background: #fb923c; color: #0f172a; padding: 6px 14px; font-size: 14px; }
+    .hud-btn.end-turn.pulse-glow {
+      animation: endTurnGlow 1.1s infinite ease-in-out;
+      background: #facc15;
+    }
+    @keyframes endTurnGlow {
+      0%, 100% { box-shadow: 0 3px 0 var(--ink-dark), 0 0 0 0 rgba(250, 204, 21, 0.85); transform: scale(1); }
+      50% { box-shadow: 0 3px 0 var(--ink-dark), 0 0 0 8px rgba(250, 204, 21, 0); transform: scale(1.04); }
+    }
+
+    /* 音訊控制群組 */
+    .audio-bar {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #fff; border: 2.5px solid var(--ink-dark);
+      border-radius: 10px; padding: 3px 8px;
+      box-shadow: 0 2px 0 var(--ink-dark);
+    }
+    .audio-bar input[type="range"] {
+      width: 72px; accent-color: #2563eb; cursor: pointer; margin: 0;
+    }
+    .vol-pct {
+      font-size: 11px; font-weight: 900; min-width: 32px; text-align: right; color: var(--ink-dark);
+    }
+
+    /* 中央工作區 */
+    .main-area {
+      flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden;
+    }
+
+    /* 地圖畫布區 */
+    .canvas-wrap {
+      flex: 1; position: relative; overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #38bdf8 0%, #0284c7 100%);
+    }
+    #mapCanvas {
+      display: block; width: 100%; height: 100%; cursor: grab;
+    }
+    #mapCanvas:active { cursor: grabbing; }
+
+    /* 地圖浮動工具列 */
+    .map-controls {
+      position: absolute; top: 10px; left: 10px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; z-index: 15;
+    }
+    .map-controls .aw-btn { width: 34px; height: 34px; background: #fff; font-size: 16px; }
+    .map-controls .aw-btn.wide { width: auto; padding: 0 10px; font-size: 12px; }
+    .map-seed-badge {
+      background: rgba(255, 255, 255, 0.92); color: var(--ink-dark);
+      padding: 4px 10px; font-size: 12px;
+    }
+
+    /* 演出鎖定狀態藥丸 */
+    .anim-lock-pill {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92); color: #fcd34d;
+      padding: 6px 16px; font-size: 13px; z-index: 30;
+      pointer-events: none;
+    }
+    .pulse-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: #fbbf24;
+      animation: pulse 0.9s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.5); opacity: 0.4; }
+    }
+
+    /* 移動範圍圖例 */
+    .move-legend {
+      position: absolute; top: 10px; right: 10px;
+      background: rgba(255,255,255,0.95);
+      border: 2.5px solid var(--ink-dark); border-radius: 10px;
+      padding: 6px 10px; font-size: 12px; font-weight: 800;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      z-index: 18; pointer-events: none; max-width: 380px;
+    }
+    .swatch {
+      display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px;
+    }
+
+    /* 移動確認浮動條 */
+    .move-confirm-bar {
+      position: absolute;
+      background: #fffbeb;
+      padding: 8px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      z-index: 25;
+      font-size: 13px; font-weight: 800;
+    }
+    .fuel-tag {
+      background: #ffedd5; color: #9a3412;
+      border: 1.5px solid #fb923c; border-radius: 999px;
+      padding: 2px 8px; font-size: 12px;
+    }
+
+    /* 同格雙層單位切換器 */
+    .layer-picker {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: #fff; padding: 8px 12px;
+      display: flex; align-items: center; gap: 8px; z-index: 24;
+    }
+
+    /* 右側檢視面板 */
+    .sidebar {
+      width: 324px; flex-shrink: 0;
+      background: #f8fafc;
+      border-left: 3.5px solid var(--ink-dark);
+      display: flex; flex-direction: column;
+      overflow-y: auto; padding: 10px; gap: 10px;
+      z-index: 15;
+    }
+
+    .card {
+      background: #fff;
+      border: 2.5px solid var(--ink-dark);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 3px 0 rgba(15,23,42,0.18);
+    }
+    .card-title {
+      font-size: 14px; font-weight: 900;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; margin-bottom: 8px;
+    }
+
+    .stat-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+      font-size: 12px; font-weight: 700;
+    }
+    .stat-box {
+      background: #f1f5f9; border: 1.5px solid #cbd5e1; border-radius: 8px;
+      padding: 4px 8px; display: flex; justify-content: space-between;
+    }
+
+    .cmd-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
+      margin-top: 8px;
+    }
+    .cmd-grid .aw-btn { padding: 8px 6px; font-size: 13px; }
+
+    .weapon-item {
+      background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px;
+      padding: 6px 8px; margin-top: 6px; font-size: 12px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .weapon-item.depleted {
+      background: #e2e8f0; border-color: #94a3b8;
+    }
+    .weapon-item.depleted .weapon-dim {
+      opacity: 0.48; color: #64748b;
+    }
+    .ammo-empty {
+      color: #dc2626 !important; font-weight: 900; opacity: 1 !important;
+    }
+    .weapon-head {
+      display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 3px;
+    }
+    .tag-pill {
+      display: inline-block; font-size: 10px; font-weight: 800;
+      padding: 1px 6px; border-radius: 999px; margin-left: 4px;
+      background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;
+    }
+
+    .log-box {
+      font-size: 12px; line-height: 1.45; max-height: 150px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .log-entry {
+      padding: 4px 7px; border-radius: 6px; background: #f1f5f9; font-weight: 700;
+    }
+    .log-entry.end-turn-prompt {
+      background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
+      border: 2px solid var(--ink-dark);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px;
+      box-shadow: 0 2px 0 var(--ink-dark);
+    }
+
+    /* 側邊欄邊陲系統工具列（放置重開一局避免誤觸） */
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 6px;
+      border-top: 2px dashed #cbd5e1;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 11px; color: #64748b; font-weight: 700;
+    }
+    .btn-restart-subtle {
+      background: #f1f5f9; color: #475569;
+      padding: 4px 9px; font-size: 11px;
+      border-width: 2px; box-shadow: 0 2px 0 #475569;
+    }
+    .btn-restart-subtle:hover:not(:disabled) {
+      background: #fee2e2; color: #b91c1c; border-color: #991b1b;
+    }
+
+    /* 升級 Pop-up 專屬樣式 */
+    .levelup-box {
+      width: 100%; max-width: 390px; padding: 0; overflow: hidden; text-align: center;
+      background: linear-gradient(180deg, #fef9c3 0%, #ffffff 62%);
+      animation: popBounce 0.28s cubic-bezier(0.22, 1.4, 0.36, 1);
+    }
+    .levelup-banner {
+      background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #f59e0b 100%);
+      border-bottom: 3px solid var(--ink-dark);
+      padding: 12px 16px; color: var(--ink-dark);
+      font-size: 22px; font-weight: 900; letter-spacing: 1px;
+      text-shadow: 0 2px 0 rgba(255,255,255,0.6);
+    }
+    @keyframes popBounce {
+      0% { transform: scale(0.72); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* 彈窗遮罩 */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      display: flex; align-items: center; justify-content: center;
+      padding: 14px; z-index: 50;
+    }
+    .modal-box {
+      width: 100%; max-width: 580px; max-height: 90vh;
+      overflow-y: auto; padding: 14px;
+    }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 3px solid var(--ink-dark); padding-bottom: 8px; margin-bottom: 12px;
+      font-size: 17px; font-weight: 900;
+    }
+
+    /* 教學說明彈窗頁籤與內容 */
+    .tut-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+    }
+    .tut-tab {
+      background: #e2e8f0; color: var(--ink-dark);
+      padding: 6px 11px; font-size: 12px;
+    }
+    .tut-tab.active {
+      background: #fde047; color: var(--ink-dark);
+    }
+    .tut-section {
+      font-size: 13px; line-height: 1.6; color: #334155; font-weight: 600;
+    }
+    .tut-card {
+      background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 10px;
+      padding: 9px 11px; margin-bottom: 8px;
+    }
+    .tut-card h4 {
+      margin: 0 0 4px 0; font-size: 13.5px; font-weight: 900; color: var(--ink-dark);
+    }
+    .tut-card ul {
+      margin: 4px 0 0 18px; padding: 0;
+    }
+    .tut-card li { margin-bottom: 3px; }
+
+    /* 基地選單項目 */
+    .base-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px; border: 2px solid #cbd5e1; border-radius: 10px;
+      background: #f8fafc; margin-bottom: 8px;
+    }
+
+    /* 戰果預測 */
+    .combat-vs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;
+    }
+    .combat-side {
+      border: 2.5px solid var(--ink-dark); border-radius: 12px; padding: 10px;
+      text-align: center;
+    }
+
+    /* 分屏交戰 Pop-up */
+    .battle-popup {
+      width: 100%; max-width: 700px; overflow: hidden; padding: 0; background: #0f172a;
+    }
+    .bp-headers {
+      display: grid; grid-template-columns: 1fr 1fr; border-bottom: 4px solid #0f172a;
+    }
+    .bp-side-head {
+      padding: 10px 12px; color: #fff; font-weight: 900; font-size: 13px;
+    }
+    .bp-bar-wrap {
+      display: flex; align-items: center; gap: 8px; margin-top: 6px;
+    }
+    .bp-bar-bg {
+      flex: 1; height: 14px; background: rgba(15,23,42,0.6);
+      border: 2px solid #0f172a; border-radius: 999px; overflow: hidden;
+    }
+    .bp-bar-fill {
+      height: 100%; background: #34d399; transition: width 0.28s ease;
+    }
+    .bp-stage {
+      position: relative; background: #7dd3fc;
+    }
+    #battleCanvas {
+      width: 100%; height: auto; display: block;
+    }
+    .bp-callout {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      background: #fde047; color: #0f172a; padding: 5px 16px; font-size: 14px;
+      white-space: nowrap;
+    }
+    .bp-skip {
+      position: absolute; bottom: 10px; right: 10px;
+      background: rgba(255,255,255,0.92); color: #0f172a; padding: 5px 12px; font-size: 12px;
+    }
+
+    /* 回合與勝負橫幅 */
+    .banner-overlay {
+      position: fixed; inset: 0; pointer-events: none;
+      display: flex; align-items: center; justify-content: center; z-index: 60;
+    }
+    .banner-box {
+      padding: 20px 36px; text-align: center; pointer-events: auto;
+    }
+
+    .hidden { display: none !important; }
+
+    /* 手機版自適應 */
+    @media (max-width: 820px) {
+      .main-area { flex-direction: column; }
+      .sidebar {
+        width: 100%; height: 245px;
+        border-left: none; border-top: 3.5px solid var(--ink-dark);
+      }
+      .top-hud { padding: 6px 8px; gap: 5px; }
+      .res-chip, .hud-btn { font-size: 12px; padding: 4px 7px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 頂部 HUD -->
+  <header class="top-hud">
+    <div class="hud-group">
+      <div id="factionBadge" class="aw-pill faction-badge" style="background:#2563eb;">🔵 藍軍回合</div>
+      <div id="turnChip" class="aw-pill res-chip">🗓️ 第 1 / 30 回合</div>
+      <div id="fundsChip" class="aw-pill res-chip">💰 資金: 3,000</div>
+      <div id="fuelChip" class="aw-pill res-chip">⛽ 燃料池: 100</div>
+      <div id="indChip" class="aw-pill res-chip">🏭 工業力: 5格</div>
+      <div id="unitCountChip" class="aw-pill res-chip">🎖️ 部隊: 5/20</div>
+    </div>
+    <div class="hud-group">
+      <button id="btnTutorial" class="aw-btn hud-btn" style="background:#fef9c3;">📖 教學說明</button>
+      <button id="btnIndOverlay" class="aw-btn hud-btn">📡 工業半徑</button>
+      <button id="btnToggleAI" class="aw-btn hud-btn">🤖 紅軍: AI</button>
+      <div class="audio-bar" title="音樂與音效控制">
+        <button id="btnToggleBGM" class="aw-btn hud-btn active" style="padding:3px 7px;font-size:12px;">🎵 BGM: 開</button>
+        <button id="btnToggleSFX" class="aw-btn hud-btn active" style="padding:3px 7px;font-size:12px;">🔊 音效: 開</button>
+        <input id="volSlider" type="range" min="0" max="100" value="65" aria-label="主音量" />
+        <span id="volPct" class="vol-pct">65%</span>
+      </div>
+      <button id="btnNextUnit" class="aw-btn hud-btn">⏭️ 下一部隊</button>
+      <button id="btnEndTurn" class="aw-btn end-turn">結束回合 ▶</button>
+    </div>
+  </header>
+
+  <!-- 中央主工作區 -->
+  <main class="main-area">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="mapCanvas"></canvas>
+
+      <!-- 縮放控制與隨機地圖標記 -->
+      <div class="map-controls">
+        <button id="btnZoomIn" class="aw-btn" title="放大">＋</button>
+        <button id="btnZoomOut" class="aw-btn" title="縮小">－</button>
+        <button id="btnCenterMap" class="aw-btn wide" title="置中">🎯 置中</button>
+        <span id="mapSeedBadge" class="aw-pill map-seed-badge">🗺️ 戰區 #0000</span>
       </div>
 
-      <!-- 演出鎖定狀態提示藥丸 -->
-      <div id="animLockPill" class="hidden absolute top-3 left-1/2 -translate-x-1/2 aw-pill bg-slate-900/90 text-amber-300 px-4 py-1.5 text-xs sm:text-sm z-30 flex items-center gap-2 pointer-events-none">
-        <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+      <!-- 演出鎖定狀態 -->
+      <div id="animLockPill" class="aw-pill anim-lock-pill hidden">
+        <span class="pulse-dot"></span>
         <span id="animLockText">部隊移動中...</span>
       </div>
 
-      <!-- 移動模式圖例（含外圍攻擊範圍提示） -->
-      <div id="moveLegendPill" class="hidden absolute top-3 right-3 aw-panel-soft bg-white/95 px-3 py-1.5 text-xs font-black flex items-center gap-2.5 z-20 pointer-events-none">
-        <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded bg-sky-400 border border-sky-700"></span>可移動範圍</span>
-        <span id="moveLegendAtk" class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded bg-rose-400/70 border border-dashed border-rose-700"></span>武器射程覆蓋</span>
-        <span id="moveLegendNote" class="text-rose-600 hidden">（移動後不可開火）</span>
+      <!-- 移動模式圖例 -->
+      <div id="moveLegendPill" class="move-legend hidden">
+        <span><span class="swatch" style="background:#38bdf8;border:1.5px solid #0284c7;"></span>可移動範圍</span>
+        <span id="moveLegendAtk"><span class="swatch" style="background:rgba(251,113,133,0.45);border:1.5px dashed #e11d48;"></span>武器射程覆蓋</span>
+        <span id="moveLegendSupply" class="hidden"><span class="swatch" style="background:rgba(52,211,153,0.45);border:1.5px dashed #059669;"></span>可補給範圍</span>
+        <span id="moveLegendNote" class="hidden" style="color:#be123c;">自走砲移動後不可開火：紅框為原地射程</span>
       </div>
 
-      <!-- 移動目的地確認浮動條 -->
-      <div id="moveConfirmBar" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 aw-panel bg-amber-50 px-4 py-2.5 flex items-center gap-3 z-30 animate-pop pointer-events-auto">
-        <div class="text-xs sm:text-sm font-black text-slate-800">
-          <span id="moveConfirmTitle">確認移動至 (0, 0)？</span>
-          <span id="moveConfirmFuel" class="ml-1.5 px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300 text-xs">消耗燃料: 0</span>
-        </div>
-        <button id="btnConfirmMove" class="aw-btn bg-emerald-400 text-slate-900 px-4 py-1.5 text-xs sm:text-sm">✓ 確定</button>
-        <button id="btnCancelMove" class="aw-btn bg-slate-200 text-slate-800 px-3.5 py-1.5 text-xs sm:text-sm">✕ 取消</button>
+      <!-- 移動確認浮動條 -->
+      <div id="moveConfirmBar" class="aw-panel move-confirm-bar hidden">
+        <span id="moveConfirmTitle">確認移動至 (0, 0)？</span>
+        <span id="moveConfirmFuel" class="fuel-tag">消耗燃料: 0</span>
+        <button id="btnConfirmMove" class="aw-btn" style="background:#34d399;color:#0f172a;padding:5px 12px;font-size:13px;">✓ 確定</button>
+        <button id="btnCancelMove" class="aw-btn" style="background:#e2e8f0;color:#0f172a;padding:5px 12px;font-size:13px;">✕ 取消</button>
       </div>
 
-      <!-- 同格雙層單位快速切換器（當點選同時有地上與高空單位的格子時出現） -->
-<!-- ... existing code ... -->
-  <!-- 回合切換 / 勝負橫幅 Overlay -->
-  <div id="bannerOverlay" class="hidden fixed inset-0 pointer-events-none flex items-center justify-center z-40">
-    <div id="bannerBox" class="aw-panel px-10 py-5 text-center animate-pop pointer-events-auto">
-      <div id="bannerTitle" class="font-black text-3xl sm:text-4xl text-white drop-shadow">藍軍回合</div>
-      <div id="bannerSub" class="font-bold text-sm sm:text-base text-white/95 mt-1">第 1 回合</div>
-      <button id="btnBannerAction" class="hidden mt-4 aw-btn bg-amber-300 text-slate-900 px-6 py-2 text-base">🔄 再玩一局</button>
-    </div>
-  </div>
-
-  <!-- 兩軍交戰分屏動畫 Pop-up Window（Advance Wars Re-Boot Camp 風格） -->
-  <div id="battlePopupModal" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center z-50 p-3">
-    <div class="aw-panel bg-slate-900 w-full max-w-2xl overflow-hidden animate-pop">
-      <!-- 頂部雙方陣營與血條資訊列 -->
-      <div class="grid grid-cols-2 border-b-4 border-slate-900">
-        <!-- 左：攻擊方 -->
-        <div id="bpAtkHeader" class="p-2.5 bg-blue-600 text-white border-r-2 border-slate-900">
-          <div class="flex items-center justify-between text-xs sm:text-sm font-black">
-            <span id="bpAtkName">藍軍 主力戰車</span>
-            <span id="bpAtkLv" class="px-1.5 py-0.5 rounded bg-amber-300 text-slate-900 text-xs">Lv.1</span>
-          </div>
-          <div class="mt-1.5 flex items-center gap-2">
-            <div class="flex-1 h-3.5 bg-slate-900/60 rounded-full overflow-hidden border-2 border-slate-900">
-              <div id="bpAtkHpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width:100%"></div>
-            </div>
-            <span id="bpAtkHpText" class="font-black text-xs sm:text-sm w-12 text-right">10/10</span>
-          </div>
-        </div>
-        <!-- 右：防守方 -->
-        <div id="bpDefHeader" class="p-2.5 bg-red-600 text-white border-l-2 border-slate-900">
-          <div class="flex items-center justify-between text-xs sm:text-sm font-black">
-            <span id="bpDefName">紅軍 步兵</span>
-            <span id="bpDefMeta" class="px-1.5 py-0.5 rounded bg-white/20 text-white text-xs">🛡️+0</span>
-          </div>
-          <div class="mt-1.5 flex items-center gap-2">
-            <div class="flex-1 h-3.5 bg-slate-900/60 rounded-full overflow-hidden border-2 border-slate-900">
-              <div id="bpDefHpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width:100%"></div>
-            </div>
-            <span id="bpDefHpText" class="font-black text-xs sm:text-sm w-12 text-right">10/10</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 中央交火動畫畫布 -->
-      <div class="relative bg-sky-200">
-        <canvas id="battleCanvas" width="680" height="290" class="w-full h-auto block"></canvas>
-        <!-- 武裝呼喊橫幅 -->
-        <div id="bpCallout" class="hidden absolute top-3 left-1/2 -translate-x-1/2 aw-pill bg-amber-300 text-slate-900 px-5 py-1 text-sm sm:text-base shadow-lg whitespace-nowrap">
-          120mm 戰車砲 發射！
-        </div>
-        <!-- 跳過演出按鈕 -->
-        <button id="btnSkipBattle" class="aw-btn absolute bottom-2.5 right-2.5 bg-white/90 text-slate-900 px-3 py-1 text-xs">⏭️ 跳過演出</button>
+      <!-- 雙高度切換器 -->
+      <div id="layerPicker" class="aw-panel layer-picker hidden">
+        <span style="font-size:12px;font-weight:900;">同格雙層單位：</span>
+        <button id="btnPickGround" class="aw-btn" style="background:#fde68a;padding:4px 10px;font-size:12px;">地上單位</button>
+        <button id="btnPickAir" class="aw-btn" style="background:#bae6fd;padding:4px 10px;font-size:12px;">高空單位</button>
       </div>
     </div>
+
+    <!-- 右側檢視與指令面板 -->
+    <aside class="sidebar">
+      <!-- 地形資訊 -->
+      <div class="card" id="terrainCard">
+        <div class="card-title">
+          <span id="terrainName">平地 (0, 0)</span>
+          <span id="terrainOwner" style="font-size:12px;">中立</span>
+        </div>
+        <div class="stat-grid" id="terrainStats"></div>
+        <div id="baseActionArea" style="margin-top:8px;"></div>
+      </div>
+
+      <!-- 部隊資訊與指令 -->
+      <div class="card" id="unitCard">
+        <div class="card-title">
+          <span id="unitName">未選擇部隊</span>
+          <span id="unitLevel" style="font-size:12px;"></span>
+        </div>
+        <div id="unitBody" style="font-size:12px;color:#475569;font-weight:700;">
+          點擊棋盤上的我方部隊下達指令，或點擊我方首都／空軍基地進行生產與整補。
+        </div>
+        <div id="cmdArea" class="cmd-grid"></div>
+      </div>
+
+      <!-- 戰況日誌 -->
+      <div class="card">
+        <div class="card-title">
+          <span>📜 戰況紀錄</span>
+          <span style="font-size:11px;color:#64748b;">大戰略SSB2 MVP</span>
+        </div>
+        <div id="logBox" class="log-box"></div>
+      </div>
+
+      <!-- 邊陲系統區（避免誤觸重開） -->
+      <div class="sidebar-footer">
+        <span>⚙️ 戰局控制</span>
+        <button id="btnRestart" class="aw-btn btn-restart-subtle">🔄 重開一局（隨機地圖）</button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- 教學說明彈窗 -->
+<div id="tutorialModal" class="modal-backdrop hidden" style="z-index:70;">
+  <div class="aw-panel modal-box">
+    <div class="modal-header">
+      <span>📖 《大戰略SSB2》MVP 玩法規則教學</span>
+      <button id="btnCloseTutorial" class="aw-btn" style="background:#e2e8f0;padding:4px 10px;font-size:13px;">✕ 關閉</button>
+    </div>
+    <div class="tut-tabs" id="tutTabs">
+      <button class="aw-btn tut-tab active" data-tab="basics">🎯 勝負與回合</button>
+      <button class="aw-btn tut-tab" data-tab="resources">🏭 三元資源</button>
+      <button class="aw-btn tut-tab" data-tab="combat">⚔️ 戰鬥與高度</button>
+      <button class="aw-btn tut-tab" data-tab="controls">🎮 介面操作</button>
+    </div>
+    <div id="tutContent" class="tut-section"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+      <button id="btnTutorialOk" class="aw-btn" style="background:#38bdf8;color:#0f172a;padding:7px 20px;font-size:14px;">👍 了解，開始指揮！</button>
+    </div>
   </div>
+</div>
+
+<!-- 基地管理彈窗（收納出擊 / 換裝 / 生產） -->
+<div id="baseModal" class="modal-backdrop hidden">
+  <div class="aw-panel modal-box">
+    <div class="modal-header">
+      <span id="baseModalTitle">首都管理</span>
+      <button id="btnCloseBase" class="aw-btn" style="background:#e2e8f0;padding:4px 10px;font-size:13px;">✕ 關閉</button>
+    </div>
+    <div id="baseModalBody"></div>
+  </div>
+</div>
+
+<!-- 戰果預測彈窗（單一取消鍵） -->
+<div id="combatModal" class="modal-backdrop hidden">
+  <div class="aw-panel modal-box">
+    <div class="modal-header">
+      <span>⚔️ 戰果預測</span>
+    </div>
+    <div id="combatModalBody"></div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+      <button id="btnCancelCombat" class="aw-btn" style="background:#e2e8f0;padding:8px 16px;font-size:14px;">取消</button>
+      <button id="btnConfirmCombat" class="aw-btn" style="background:#f43f5e;color:#fff;padding:8px 20px;font-size:14px;">🔥 確認開火</button>
+    </div>
+  </div>
+</div>
+
+<!-- 移動至我方建築後：收納或待機詢問 Pop-up -->
+<div id="garrisonPromptModal" class="modal-backdrop hidden">
+  <div class="aw-panel modal-box" style="max-width:390px;text-align:center;">
+    <div class="modal-header" style="justify-content:center;">
+      <span id="gpTitle">🏠 已抵達我方據點</span>
+    </div>
+    <div id="gpDesc" style="font-size:13px;font-weight:700;color:#334155;line-height:1.6;margin-bottom:14px;">
+      目前周圍無可攻擊目標，是否將部隊收納至建築內以便下回合整補？
+    </div>
+    <div style="display:flex;justify-content:center;gap:10px;">
+      <button id="btnGpGarrison" class="aw-btn" style="background:#34d399;color:#0f172a;padding:9px 18px;font-size:14px;">🏠 收納進建築</button>
+      <button id="btnGpStandby" class="aw-btn" style="background:#e2e8f0;color:#0f172a;padding:9px 18px;font-size:14px;">⏸️ 原地待機</button>
+    </div>
+  </div>
+</div>
+
+<!-- 移動至可佔領據點後：佔領確認 Pop-up -->
+<div id="capturePromptModal" class="modal-backdrop hidden">
+  <div class="aw-panel modal-box" style="max-width:400px;text-align:center;">
+    <div class="modal-header" style="justify-content:center;">
+      <span id="cpTitle">🚩 已抵達可佔領據點</span>
+    </div>
+    <div id="cpDesc" style="font-size:13px;font-weight:700;color:#334155;line-height:1.65;margin-bottom:14px;">
+      是否立即對此據點執行佔領行動？
+    </div>
+    <div style="display:flex;justify-content:center;gap:10px;">
+      <button id="btnCpCapture" class="aw-btn" style="background:#fde047;color:#0f172a;padding:9px 18px;font-size:14px;">🚩 確認佔領</button>
+      <button id="btnCpAlt" class="aw-btn" style="background:#e2e8f0;color:#0f172a;padding:9px 18px;font-size:14px;">⏸️ 原地待機</button>
+    </div>
+  </div>
+</div>
+
+<!-- 單位升級顯眼 Pop-up（手動關閉） -->
+<div id="levelUpModal" class="modal-backdrop hidden" style="z-index:65;">
+  <div class="aw-panel levelup-box">
+    <div class="levelup-banner">⭐ 部隊升級！LEVEL UP ⭐</div>
+    <div style="padding:16px 18px;">
+      <div id="luUnitTitle" style="font-size:18px;font-weight:900;color:#0f172a;">🔵 藍軍 主力戰車</div>
+      <div id="luBadgeRow" style="margin:12px 0;display:flex;align-items:center;justify-content:center;gap:12px;font-size:20px;font-weight:900;">
+        <span id="luOldLv" class="aw-pill" style="background:#e2e8f0;padding:4px 12px;">Lv.1</span>
+        <span style="color:#f59e0b;font-size:22px;">➔</span>
+        <span id="luNewLv" class="aw-pill" style="background:#fde047;padding:4px 14px;color:#0f172a;">★ Lv.2</span>
+      </div>
+      <div id="luBoostText" style="font-size:13px;font-weight:800;color:#b45309;background:#fef3c7;border:2px solid #f59e0b;border-radius:10px;padding:6px 10px;">
+        ⚔️ 戰鬥火力與練度加成提升至 +8%！
+      </div>
+      <button id="btnCloseLevelUp" class="aw-btn" style="margin-top:14px;background:#38bdf8;color:#0f172a;padding:7px 24px;font-size:14px;">✨ 確認</button>
+    </div>
+  </div>
+</div>
+
+<!-- 重開一局防誤觸確認 Pop-up -->
+<div id="restartModal" class="modal-backdrop hidden" style="z-index:65;">
+  <div class="aw-panel modal-box" style="max-width:370px;text-align:center;">
+    <div class="modal-header" style="justify-content:center;">
+      <span>🔄 確定要重開一局？</span>
+    </div>
+    <div style="font-size:13px;font-weight:700;color:#475569;margin-bottom:14px;">
+      系統將重新生成一張全新的平衡隨機對稱地圖，並回到第 1 回合。
+    </div>
+    <div style="display:flex;justify-content:center;gap:10px;">
+      <button id="btnCancelRestart" class="aw-btn" style="background:#e2e8f0;padding:8px 18px;font-size:13px;">取消</button>
+      <button id="btnConfirmRestart" class="aw-btn" style="background:#ef4444;color:#fff;padding:8px 18px;font-size:13px;">🎲 隨機重開</button>
+    </div>
+  </div>
+</div>
+
+<!-- 兩軍交戰分屏動畫 Pop-up Window -->
+<div id="battlePopupModal" class="modal-backdrop hidden">
+  <div class="aw-panel battle-popup">
+    <div class="bp-headers">
+      <div id="bpAtkHeader" class="bp-side-head" style="background:#2563eb;border-right:2px solid #0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span id="bpAtkName">藍軍 主力戰車</span>
+          <span id="bpAtkLv" style="background:#fde047;color:#0f172a;padding:1px 6px;border-radius:6px;font-size:11px;">Lv.1</span>
+        </div>
+        <div class="bp-bar-wrap">
+          <div class="bp-bar-bg"><div id="bpAtkHpBar" class="bp-bar-fill" style="width:100%;"></div></div>
+          <span id="bpAtkHpText" style="width:42px;text-align:right;font-size:12px;">10/10</span>
+        </div>
+      </div>
+      <div id="bpDefHeader" class="bp-side-head" style="background:#dc2626;border-left:2px solid #0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span id="bpDefName">紅軍 步兵</span>
+          <span id="bpDefMeta" style="background:rgba(255,255,255,0.22);padding:1px 6px;border-radius:6px;font-size:11px;">🛡️+0</span>
+        </div>
+        <div class="bp-bar-wrap">
+          <div class="bp-bar-bg"><div id="bpDefHpBar" class="bp-bar-fill" style="width:100%;"></div></div>
+          <span id="bpDefHpText" style="width:42px;text-align:right;font-size:12px;">10/10</span>
+        </div>
+      </div>
+    </div>
+    <div class="bp-stage">
+      <canvas id="battleCanvas" width="680" height="290"></canvas>
+      <div id="bpCallout" class="aw-pill bp-callout hidden">⚔️ 雙方交火！</div>
+      <button id="btnSkipBattle" class="aw-btn bp-skip">⏭️ 跳過演出</button>
+    </div>
+  </div>
+</div>
+
+<!-- 回合切換 / 勝負橫幅 -->
+<div id="bannerOverlay" class="banner-overlay hidden">
+  <div id="bannerBox" class="aw-panel banner-box" style="background:#2563eb;color:#fff;">
+    <div id="bannerTitle" style="font-size:28px;font-weight:900;">藍軍回合</div>
+    <div id="bannerSub" style="font-size:14px;font-weight:700;margin-top:4px;">第 1 回合</div>
+    <button id="btnBannerAction" class="aw-btn hidden" style="margin-top:14px;background:#fde047;color:#0f172a;padding:8px 20px;font-size:15px;">🎲 再玩一局（隨機地圖）</button>
+  </div>
+</div>
 
 <script>
-// ... existing code ...
-let state = null;
-let ui = {
-  selectedCell: null,      // {col, row}
-  selectedUnitId: null,    // uid
-  hoveredCell: null,       // {col, row}
-  mode: 'IDLE',            // 'IDLE' | 'MOVE' | 'MOVE_CONFIRM' | 'ATTACK'
-  reachable: new Map(),    // key -> {cost, col, row, path}
-  attackRangeOverlay: new Set(), // 移動範圍外圍的可攻擊格 key 集合
-  pendingMove: null,       // {unitId, col, row, cost, path}
-  attackable: new Set(),   // unitId set
-  showIndOverlay: false,
-  redIsAI: true,
-  isAiThinking: false,
-  isAnimating: false,      // 嚴格操作鎖定（移動動畫或交戰動畫期間為 true）
-  moveAnim: null,          // {unitId, x, y, tilt}
-  pendingCombat: null,     // {atkId, defId, weaponId}
-  fxList: [],              // 動畫特效陣列
-  camera: { x: 0, y: 0, zoom: 1 },
-  isDragging: false,
-  dragStart: { x: 0, y: 0 },
-  camStart: { x: 0, y: 0 },
-  dragMoved: false
-};
+(() => {
+  'use strict';
 
-function setAnimationLock(locked, reason = '') {
-  ui.isAnimating = locked;
-  const pill = document.getElementById('animLockPill');
-  const txt = document.getElementById('animLockText');
-  if (locked) {
-    txt.textContent = reason || '演出中...';
-    pill.classList.remove('hidden');
-  } else {
-    pill.classList.add('hidden');
-  }
-  const disableCtrl = locked || ui.isAiThinking;
-  document.getElementById('btnEndTurn').disabled = disableCtrl;
-  document.getElementById('btnNextUnit').disabled = disableCtrl;
-  if (locked) {
-    document.getElementById('moveConfirmBar').classList.add('hidden');
-    document.getElementById('moveLegendPill').classList.add('hidden');
-  }
-}
+  /* =========================================================
+   * 1. 核心資料表（8 種地形、8 種武裝、6 大基礎單位）
+   * ========================================================= */
+  const GRID_W = 12;
+  const GRID_H = 12;
+  const HEX_SIZE = 34;
 
-let uidCounter = 1;
-// ... existing code ...
-  ui.selectedCell = { col: 1, row: 1 };
-  ui.selectedUnitId = null;
-  ui.mode = 'IDLE';
-  ui.reachable.clear();
-  ui.attackRangeOverlay.clear();
-  ui.pendingMove = null;
-  ui.attackable.clear();
-  ui.isAiThinking = false;
-  ui.isAnimating = false;
-  ui.moveAnim = null;
-  ui.fxList = [];
-  setAnimationLock(false);
-  document.getElementById('moveConfirmBar').classList.add('hidden');
-  document.getElementById('moveLegendPill').classList.add('hidden');
-  document.getElementById('battlePopupModal').classList.add('hidden');
-
-  clearLog();
-// ... existing code ...
-// Dijkstra 尋路（含燃料限制、高度重疊判定、條件式 ZOC，並回傳完整逐格路徑 path）
-function computeReachable(unit) {
-  const cat = UNIT_CATALOG[unit.catalogId];
-  const loadout = getLoadout(unit);
-  const maxSteps = Math.min(loadout.moveRange, unit.fuel);
-  const startKey = cellKey(unit.col, unit.row);
-
-  const dist = new Map([[startKey, 0]]);
-  const parent = new Map();
-  const pq = [{ col: unit.col, row: unit.row, cost: 0 }];
-  const result = new Map();
-
-  const buildPath = (endKey) => {
-    const path = [];
-    let cur = endKey;
-    while (cur) {
-      const [c, r] = cur.split(',').map(Number);
-      path.unshift({ col: c, row: r });
-      cur = parent.get(cur);
-    }
-    return path;
+  const FACTION_META = {
+    BLUE: { name: '藍軍', icon: '🔵', main: '#2563eb', light: '#60a5fa', soft: '#dbeafe' },
+    RED:  { name: '紅軍', icon: '🔴', main: '#dc2626', light: '#f87171', soft: '#fee2e2' }
   };
 
-  while (pq.length > 0) {
-    pq.sort((a, b) => a.cost - b.cost);
-    const curr = pq.shift();
-    const ck = cellKey(curr.col, curr.row);
-    if (curr.cost > dist.get(ck)) continue;
+  const TERRAIN_TABLE = {
+    plain: {
+      id: 'plain', name: '平地', isBase: false, color: '#86efac',
+      defenseBonus: 0, captureHp: 0, incomeFunds: 0, incomeFuel: 0, industrialBonus: 0,
+      storageCap: 0, canProduce: false, allowedStorageAltitudes: [],
+      moveCost: { FOOT: 1, TREAD: 1, WHEEL: 1, AIR: 1 }
+    },
+    forest: {
+      id: 'forest', name: '森林', isBase: false, color: '#4ade80',
+      defenseBonus: 30, captureHp: 0, incomeFunds: 0, incomeFuel: 0, industrialBonus: 0,
+      storageCap: 0, canProduce: false, allowedStorageAltitudes: [],
+      moveCost: { FOOT: 1, TREAD: 2, WHEEL: 3, AIR: 1 }
+    },
+    mountain: {
+      id: 'mountain', name: '山岳', isBase: false, color: '#cbd5e1',
+      defenseBonus: 50, captureHp: 0, incomeFunds: 0, incomeFuel: 0, industrialBonus: 0,
+      storageCap: 0, canProduce: false, allowedStorageAltitudes: [],
+      moveCost: { FOOT: null, TREAD: null, WHEEL: null, AIR: 1 }
+    },
+    capital: {
+      id: 'capital', name: '首都', isBase: true, color: '#fef08a',
+      defenseBonus: 60, captureHp: 20, incomeFunds: 1000, incomeFuel: 100, industrialBonus: 5,
+      storageCap: 6, canProduce: true, allowedStorageAltitudes: ['GROUND'],
+      moveCost: { FOOT: 1, TREAD: 1, WHEEL: 1, AIR: 1 }
+    },
+    city: {
+      id: 'city', name: '城市', isBase: true, color: '#e2e8f0',
+      defenseBonus: 40, captureHp: 5, incomeFunds: 500, incomeFuel: 0, industrialBonus: 0,
+      storageCap: 4, canProduce: false, allowedStorageAltitudes: ['GROUND'],
+      moveCost: { FOOT: 1, TREAD: 1, WHEEL: 1, AIR: 1 }
+    },
+    air_base: {
+      id: 'air_base', name: '空軍基地', isBase: true, color: '#bae6fd',
+      defenseBonus: 20, captureHp: 10, incomeFunds: 0, incomeFuel: 0, industrialBonus: 0,
+      storageCap: 6, canProduce: true, allowedStorageAltitudes: ['HIGH_AIR'],
+      moveCost: { FOOT: 1, TREAD: 1, WHEEL: 1, AIR: 1 }
+    },
+    factory: {
+      id: 'factory', name: '工廠', isBase: true, color: '#fed7aa',
+      defenseBonus: 10, captureHp: 5, incomeFunds: 0, incomeFuel: 0, industrialBonus: 5,
+      storageCap: 0, canProduce: false, allowedStorageAltitudes: [],
+      moveCost: { FOOT: 1, TREAD: 1, WHEEL: 1, AIR: 1 }
+    },
+    refinery: {
+      id: 'refinery', name: '煉油廠', isBase: true, color: '#fde68a',
+      defenseBonus: 10, captureHp: 5, incomeFunds: 0, incomeFuel: 100, industrialBonus: 0,
+      storageCap: 0, canProduce: false, allowedStorageAltitudes: [],
+      moveCost: { FOOT: 1, TREAD: 1, WHEEL: 1, AIR: 1 }
+    }
+  };
 
-    // 判斷是否可停留於此格（不可與同高度他軍或同高度我軍重疊，除非起點）
-    const sameAltUnit = getFieldUnitAtByAltitude(curr.col, curr.row, cat.altitude);
-    if (ck !== startKey && !sameAltUnit) {
-      result.set(ck, { cost: curr.cost, col: curr.col, row: curr.row, path: buildPath(ck) });
+  const WEAPON_TABLE = {
+    rifle: {
+      id: 'rifle', name: '突擊步槍', minRange: 1, maxRange: 1, maxAmmo: 5,
+      attackPower: { AIR: null, VEHICLE: 1, INFANTRY: 6 }, tags: []
+    },
+    tank_120mm: {
+      id: 'tank_120mm', name: '120mm戰車砲', minRange: 1, maxRange: 1, maxAmmo: 4,
+      attackPower: { AIR: null, VEHICLE: 38, INFANTRY: 28 }, tags: []
+    },
+    coax_mg: {
+      id: 'coax_mg', name: '同軸機槍', minRange: 1, maxRange: 1, maxAmmo: 5,
+      attackPower: { AIR: null, VEHICLE: 2, INFANTRY: 10 }, tags: []
+    },
+    howitzer_155: {
+      id: 'howitzer_155', name: '155mm榴彈砲', minRange: 2, maxRange: 3, maxAmmo: 4,
+      attackPower: { AIR: null, VEHICLE: 34, INFANTRY: 42 }, tags: ['NO_MOVE_FIRE']
+    },
+    sam_launcher: {
+      id: 'sam_launcher', name: '地對空飛彈', minRange: 1, maxRange: 3, maxAmmo: 3,
+      attackPower: { AIR: 42, VEHICLE: null, INFANTRY: null }, tags: ['MISSILE']
+    },
+    aam_mid: {
+      id: 'aam_mid', name: '中程空對空飛彈', minRange: 1, maxRange: 2, maxAmmo: 2,
+      attackPower: { AIR: 36, VEHICLE: null, INFANTRY: null }, tags: ['MISSILE']
+    },
+    guided_bomb: {
+      id: 'guided_bomb', name: '導引炸彈', minRange: 1, maxRange: 1, maxAmmo: 2,
+      attackPower: { AIR: null, VEHICLE: 40, INFANTRY: 44 }, tags: []
+    },
+    vulcan_20mm: {
+      id: 'vulcan_20mm', name: '20mm機砲', minRange: 1, maxRange: 1, maxAmmo: 3,
+      attackPower: { AIR: 12, VEHICLE: 4, INFANTRY: 6 }, tags: []
+    }
+  };
+
+  const UNIT_CATALOG = {
+    infantry: {
+      id: 'infantry', name: '步兵', category: 'INFANTRY', altitude: 'GROUND', moveType: 'FOOT',
+      cost: 400, maxHp: 10, defenseByAltitude: { GROUND: 26, HIGH_AIR: 29 },
+      traits: ['CAPTURE'],
+      loadouts: [
+        { id: 'std', name: '標準', maxFuel: 50, minFuel: 0, moveRange: 3, missileDef: 0, weapons: ['rifle'] }
+      ]
+    },
+    mbt: {
+      id: 'mbt', name: '主力戰車', category: 'VEHICLE', altitude: 'GROUND', moveType: 'TREAD',
+      cost: 2000, maxHp: 10, defenseByAltitude: { GROUND: 80, HIGH_AIR: 65 },
+      traits: [],
+      loadouts: [
+        { id: 'std', name: '標準', maxFuel: 60, minFuel: 0, moveRange: 5, missileDef: 0, weapons: ['tank_120mm', 'coax_mg'] }
+      ]
+    },
+    spg: {
+      id: 'spg', name: '自走砲', category: 'VEHICLE', altitude: 'GROUND', moveType: 'TREAD',
+      cost: 1600, maxHp: 10, defenseByAltitude: { GROUND: 35, HIGH_AIR: 35 },
+      traits: [],
+      loadouts: [
+        { id: 'std', name: '標準', maxFuel: 50, minFuel: 0, moveRange: 3, missileDef: 0, weapons: ['howitzer_155'] }
+      ]
+    },
+    sam: {
+      id: 'sam', name: '防空飛彈車', category: 'VEHICLE', altitude: 'GROUND', moveType: 'WHEEL',
+      cost: 1500, maxHp: 10, defenseByAltitude: { GROUND: 30, HIGH_AIR: 40 },
+      traits: [],
+      loadouts: [
+        { id: 'std', name: '標準', maxFuel: 60, minFuel: 0, moveRange: 4, missileDef: 0, weapons: ['sam_launcher'] }
+      ]
+    },
+    fighter_atk: {
+      id: 'fighter_atk', name: '戰鬥攻擊機', category: 'AIR', altitude: 'HIGH_AIR', moveType: 'AIR',
+      cost: 3000, maxHp: 10, defenseByAltitude: { GROUND: 55, HIGH_AIR: 55 },
+      traits: [],
+      loadouts: [
+        { id: 'air_sup', name: '制空防空', maxFuel: 50, minFuel: 4, moveRange: 8, missileDef: 15, weapons: ['aam_mid', 'vulcan_20mm'] },
+        { id: 'cas', name: '密接支援', maxFuel: 45, minFuel: 3, moveRange: 7, missileDef: 5, weapons: ['guided_bomb', 'vulcan_20mm'] }
+      ]
+    },
+    supply_truck: {
+      id: 'supply_truck', name: '補給車', category: 'VEHICLE', altitude: 'GROUND', moveType: 'WHEEL',
+      cost: 800, maxHp: 10, defenseByAltitude: { GROUND: 20, HIGH_AIR: 20 },
+      traits: ['ADJACENT_FUEL'],
+      loadouts: [
+        { id: 'std', name: '補給配置', maxFuel: 80, minFuel: 0, moveRange: 5, missileDef: 0, weapons: [] }
+      ]
+    }
+  };
+
+  /* =========================================================
+   * 2. Web Audio API 合成音樂與音效引擎
+   * ========================================================= */
+  class AudioEngine {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+      this.bgmEnabled = true;
+      this.sfxEnabled = true;
+      this.volume = 0.65;
+      this.bgmTimer = null;
+      this.step = 0;
     }
 
-    // 條件式 ZOC：若非起點且周圍存在可攻擊我方的敵軍，不可再往外穿越
-    if (ck !== startKey) {
-      const nbs = getNeighbors(curr.col, curr.row);
-      let blockedByZoc = false;
-      for (const nb of nbs) {
-        const enemies = getFieldUnitsAt(nb.col, nb.row).filter(u => u.factionId !== unit.factionId);
-        if (enemies.some(e => exertsZocOn(e, unit))) {
-          blockedByZoc = true;
-          break;
+    unlock() { return this.ensureContext(); }
+
+    ensureContext() {
+      try {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.ctx = new AC();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+          this.masterGain.connect(this.ctx.destination);
         }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.bgmEnabled && !this.bgmTimer) this.startBGM();
+        return true;
+      } catch (e) {
+        return false;
       }
-      if (blockedByZoc) continue;
     }
 
-    for (const nb of getNeighbors(curr.col, curr.row)) {
-      const nk = cellKey(nb.col, nb.row);
-      const cell = state.map[nk];
-      const stepCost = TERRAIN_TABLE[cell.terrainId].moveCost[cat.moveType];
-      if (stepCost === null || stepCost === undefined) continue;
+    setVolume(pct) {
+      this.volume = Math.max(0, Math.min(1, Number(pct) / 100));
+      if (this.ctx && this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+      }
+    }
 
-      // 不可穿過同高度敵軍
-      const occ = getFieldUnitAtByAltitude(nb.col, nb.row, cat.altitude);
-      if (occ && occ.factionId !== unit.factionId) continue;
+    toggleBGM() {
+      this.bgmEnabled = !this.bgmEnabled;
+      if (this.bgmEnabled) {
+        this.ensureContext();
+        this.startBGM();
+      } else {
+        this.stopBGM();
+      }
+      return this.bgmEnabled;
+    }
 
-      const nextCost = curr.cost + stepCost;
-      if (nextCost <= maxSteps && (!dist.has(nk) || nextCost < dist.get(nk))) {
-        dist.set(nk, nextCost);
-        parent.set(nk, ck);
-        pq.push({ col: nb.col, row: nb.row, cost: nextCost });
+    toggleSFX() {
+      this.sfxEnabled = !this.sfxEnabled;
+      if (this.sfxEnabled) {
+        this.ensureContext();
+      }
+      return this.sfxEnabled;
+    }
+
+    playTone(freq, dur, type = 'square', vol = 0.08, slideTo = null, delaySec = 0) {
+      if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+      try {
+        const start = this.ctx.currentTime + delaySec;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), start + dur);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(vol, start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+      } catch (e) {}
+    }
+
+    playNoise(dur, vol = 0.1, highpass = 0, delaySec = 0) {
+      if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+      try {
+        const sr = this.ctx.sampleRate;
+        const len = Math.max(1, Math.floor(sr * dur));
+        const buf = this.ctx.createBuffer(1, len, sr);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * dur * 0.42));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const gain = this.ctx.createGain();
+        const start = this.ctx.currentTime + delaySec;
+        gain.gain.setValueAtTime(vol, start);
+        gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
+
+        if (highpass > 0) {
+          const flt = this.ctx.createBiquadFilter();
+          flt.type = 'highpass';
+          flt.frequency.setValueAtTime(highpass, start);
+          src.connect(flt);
+          flt.connect(gain);
+        } else {
+          src.connect(gain);
+        }
+        gain.connect(this.masterGain);
+        src.start(start);
+      } catch (e) {}
+    }
+
+    startBGM() {
+      if (this.bgmTimer || !this.bgmEnabled) return;
+      const blueLead = [523.25, 0, 659.25, 783.99, 659.25, 783.99, 880.00, 0, 783.99, 659.25, 587.33, 659.25, 523.25, 0, 392.00, 440.00];
+      const blueBass = [130.81, 196.00, 130.81, 196.00, 174.61, 220.00, 196.00, 146.83];
+      const redLead  = [440.00, 0, 523.25, 587.33, 659.25, 587.33, 523.25, 0, 493.88, 523.25, 587.33, 440.00, 392.00, 0, 440.00, 0];
+      const redBass  = [110.00, 164.81, 110.00, 164.81, 146.83, 196.00, 164.81, 130.81];
+
+      this.bgmTimer = setInterval(() => {
+        if (!this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
+        const isRed = state && state.activeFactionId === 'RED';
+        const lead = isRed ? redLead : blueLead;
+        const bass = isRed ? redBass : blueBass;
+        const m = lead[this.step % lead.length];
+        const b = bass[this.step % bass.length];
+        if (m > 0) this.playTone(m, 0.14, isRed ? 'square' : 'triangle', 0.052);
+        this.playTone(b, 0.15, 'triangle', 0.042);
+        if (this.step % 4 === 2) this.playNoise(0.055, 0.03, 1400);
+        if (this.step % 4 === 0) this.playTone(85, 0.07, 'sine', 0.055, 40);
+        this.step++;
+      }, 200);
+    }
+
+    stopBGM() {
+      if (this.bgmTimer) { clearInterval(this.bgmTimer); this.bgmTimer = null; }
+    }
+
+    sfx(name) {
+      this.ensureContext();
+      if (!this.sfxEnabled || !this.ctx) return;
+      switch (name) {
+        case 'click':   this.playTone(760, 0.05, 'triangle', 0.10, 980); break;
+        case 'confirm': this.playTone(540, 0.07, 'square', 0.08, 880); break;
+        case 'cancel':  this.playTone(360, 0.09, 'sawtooth', 0.07, 200); break;
+        case 'standby':
+          this.playTone(587, 0.06, 'triangle', 0.09);
+          this.playTone(784, 0.09, 'triangle', 0.09, null, 0.055);
+          break;
+        case 'step_FOOT':  this.playNoise(0.04, 0.06, 900); this.playTone(220, 0.04, 'triangle', 0.06, 150); break;
+        case 'step_TREAD': this.playTone(110, 0.09, 'sawtooth', 0.08, 85); this.playNoise(0.07, 0.05, 400); break;
+        case 'step_WHEEL': this.playTone(170, 0.07, 'triangle', 0.07, 130); break;
+        case 'step_AIR':   this.playTone(520, 0.11, 'sine', 0.07, 680); this.playNoise(0.08, 0.04, 1800); break;
+        case 'rifle':
+        case 'coax_mg':
+        case 'vulcan_20mm':
+          for (let i = 0; i < 4; i++) {
+            this.playNoise(0.04, 0.09, 1200, i * 0.07);
+            this.playTone(420, 0.04, 'square', 0.07, 180, i * 0.07);
+          }
+          break;
+        case 'tank_120mm':
+          this.playTone(150, 0.25, 'sawtooth', 0.16, 40);
+          this.playNoise(0.22, 0.14, 200);
+          break;
+        case 'howitzer_155':
+          this.playTone(120, 0.28, 'square', 0.15, 38);
+          this.playTone(720, 0.35, 'sine', 0.07, 260, 0.12);
+          break;
+        case 'sam_launcher':
+        case 'aam_mid':
+          this.playTone(900, 0.28, 'sawtooth', 0.09, 320);
+          this.playNoise(0.26, 0.10, 1500);
+          break;
+        case 'guided_bomb':
+          this.playTone(680, 0.32, 'sine', 0.09, 180);
+          this.playNoise(0.18, 0.08, 900, 0.12);
+          break;
+        case 'explode':
+          this.playTone(92, 0.38, 'square', 0.14, 28);
+          this.playNoise(0.38, 0.16, 150);
+          break;
+        case 'capture':
+          this.playTone(523, 0.10, 'triangle', 0.11, null, 0);
+          this.playTone(659, 0.10, 'triangle', 0.11, null, 0.09);
+          this.playTone(784, 0.18, 'triangle', 0.12, null, 0.18);
+          break;
+        case 'produce':
+          this.playTone(330, 0.08, 'square', 0.08, null, 0);
+          this.playTone(494, 0.12, 'square', 0.09, null, 0.08);
+          break;
+        case 'turn':
+          this.playTone(440, 0.10, 'triangle', 0.10, null, 0);
+          this.playTone(554, 0.10, 'triangle', 0.10, null, 0.09);
+          this.playTone(659, 0.20, 'triangle', 0.12, null, 0.18);
+          break;
+        case 'victory':
+          [523, 659, 784, 1046].forEach((f, i) => this.playTone(f, 0.22, 'triangle', 0.13, null, i * 0.12));
+          break;
+        case 'levelup':
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => this.playTone(f, 0.16, 'triangle', 0.13, null, i * 0.08));
+          break;
+        case 'resupply':
+          [440, 554.37, 659.25, 880].forEach((f, i) => this.playTone(f, 0.12, 'sine', 0.11, null, i * 0.065));
+          break;
       }
     }
   }
-  return result;
-}
 
-// 計算移動範圍外圍的武器可攻擊範圍覆蓋層
-function computeOuterAttackRange(unit, reachableMap) {
-  const outer = new Set();
-  const loadout = getLoadout(unit);
-  const activeWeapons = loadout.weaponIds
-    .map(id => WEAPON_TABLE[id])
-    .filter(w => (unit.ammo[w.id] || 0) > 0);
-  if (activeWeapons.length === 0) return outer;
+  const sound = new AudioEngine();
 
-  const startKey = cellKey(unit.col, unit.row);
-  const moveCoords = [{ col: unit.col, row: unit.row }];
-  for (const info of reachableMap.values()) moveCoords.push({ col: info.col, row: info.row });
+  /* =========================================================
+   * 3. 戰局狀態與 UI 互動狀態
+   * ========================================================= */
+  let state = null;
+  let nextUid = 1;
 
-  const projectFrom = (origins, minR, maxR) => {
-    for (const o of origins) {
+  const ui = {
+    camX: 0,
+    camY: 0,
+    zoom: 1,
+    dragging: false,
+    dragMoved: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    camStartX: 0,
+    camStartY: 0,
+
+    selectedCell: null,        // { col, row }
+    selectedUnitId: null,      // uid
+    mode: 'IDLE',              // IDLE | MOVE | ATTACK
+    reachableMap: new Map(),   // key -> { cost, path }
+    attackRangeSet: new Set(), // key
+    supplyRangeSet: new Set(), // key
+    attackTargets: new Map(),  // targetUid -> bestWeaponId
+    pendingMove: null,         // { unitId, col, row, cost, path }
+    pendingCombat: null,       // { atkId, defId, weaponId }
+    movingAnim: null,          // { unitId, x, y, bounce }
+    resupplyFx: [],            // { col, row, amount, startTime, duration }
+    showIndustrial: false,
+    redIsAI: true,
+    isAiThinking: false,
+    isAnimating: false,
+    endTurnPromptedTurn: null
+  };
+
+  /* =========================================================
+   * 4. 六角格幾何與尋路工具函式（Odd-R Pointy-Top）
+   * ========================================================= */
+  const SQRT3 = Math.sqrt(3);
+
+  function cellKey(col, row) {
+    return `${col},${row}`;
+  }
+
+  function inBounds(col, row) {
+    return col >= 0 && col < GRID_W && row >= 0 && row < GRID_H;
+  }
+
+  function hexToPixel(col, row) {
+    return {
+      x: HEX_SIZE * SQRT3 * (col + 0.5 * (row & 1)),
+      y: HEX_SIZE * 1.5 * row
+    };
+  }
+
+  function offsetToCube(col, row) {
+    const x = col - ((row - (row & 1)) >> 1);
+    const z = row;
+    const y = -x - z;
+    return { x, y, z };
+  }
+
+  function hexDistance(a, b) {
+    const ca = offsetToCube(a.col, a.row);
+    const cb = offsetToCube(b.col, b.row);
+    return Math.max(Math.abs(ca.x - cb.x), Math.abs(ca.y - cb.y), Math.abs(ca.z - cb.z));
+  }
+
+  function getNeighbors(col, row) {
+    const dirs = (row & 1) === 0
+      ? [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]]
+      : [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]];
+    const res = [];
+    for (const [dc, dr] of dirs) {
+      const nc = col + dc, nr = row + dr;
+      if (inBounds(nc, nr)) res.push({ col: nc, row: nr });
+    }
+    return res;
+  }
+
+  function screenToWorld(sx, sy) {
+    return {
+      x: (sx - ui.camX) / ui.zoom,
+      y: (sy - ui.camY) / ui.zoom
+    };
+  }
+
+  function worldToScreen(wx, wy) {
+    return {
+      x: wx * ui.zoom + ui.camX,
+      y: wy * ui.zoom + ui.camY
+    };
+  }
+
+  function pickHexAtScreen(sx, sy) {
+    const w = screenToWorld(sx, sy);
+    let best = null;
+    let bestDist = Infinity;
+    for (let r = 0; r < GRID_H; r++) {
+      for (let c = 0; c < GRID_W; c++) {
+        const p = hexToPixel(c, r);
+        const d = Math.hypot(w.x - p.x, w.y - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { col: c, row: r };
+        }
+      }
+    }
+    return bestDist <= HEX_SIZE * 0.98 ? best : null;
+  }
+
+  /* =========================================================
+   * 5. 單位與地形查詢輔助
+   * ========================================================= */
+  function getLoadout(unit) {
+    const cat = UNIT_CATALOG[unit.catalogId];
+    return cat.loadouts.find(l => l.id === unit.loadoutId) || cat.loadouts[0];
+  }
+
+  function getFieldUnitsAt(col, row) {
+    return Object.values(state.units).filter(u => !u.isGarrisoned && u.col === col && u.row === row);
+  }
+
+  function getFieldUnitAtAltitude(col, row, altitude) {
+    return Object.values(state.units).find(
+      u => !u.isGarrisoned && u.col === col && u.row === row && UNIT_CATALOG[u.catalogId].altitude === altitude
+    ) || null;
+  }
+
+  function getFactionUnits(factionId) {
+    return Object.values(state.units).filter(u => u.factionId === factionId);
+  }
+
+  function getActionableUnits(factionId) {
+    return Object.values(state.units).filter(u => u.factionId === factionId && !u.hasActed);
+  }
+
+  function recalcIndustrialPower(factionId) {
+    let power = 0;
+    for (const cell of Object.values(state.map)) {
+      if (cell.ownerId === factionId) {
+        power += TERRAIN_TABLE[cell.terrainId].industrialBonus;
+      }
+    }
+    state.factions[factionId].industrialPower = power;
+    return power;
+  }
+
+  function canBaseProduceNow(cell, factionId) {
+    const t = TERRAIN_TABLE[cell.terrainId];
+    if (!t.canProduce || cell.ownerId !== factionId) return { ok: false, reason: '非我方生產據點' };
+    const fac = state.factions[factionId];
+    const dist = hexDistance(cell, fac.capital);
+    if (dist > fac.industrialPower) {
+      return { ok: false, reason: `超出工業力半徑（需 ${dist}，目前 ${fac.industrialPower}）` };
+    }
+    if (cell.garrisonIds.length >= t.storageCap) {
+      return { ok: false, reason: '據點收納空間已滿' };
+    }
+    if (getFactionUnits(factionId).length >= fac.unitLimit) {
+      return { ok: false, reason: '已達部隊數量上限' };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  function createUnit(catalogId, factionId, col, row, isGarrisoned = false, loadoutId = null) {
+    const cat = UNIT_CATALOG[catalogId];
+    const lo = loadoutId ? (cat.loadouts.find(l => l.id === loadoutId) || cat.loadouts[0]) : cat.loadouts[0];
+    const ammo = {};
+    for (const wid of lo.weapons) ammo[wid] = WEAPON_TABLE[wid].maxAmmo;
+
+    const uid = `u_${nextUid++}`;
+    const unit = {
+      uid,
+      catalogId,
+      factionId,
+      loadoutId: lo.id,
+      col,
+      row,
+      hp: cat.maxHp,
+      fuel: lo.maxFuel,
+      level: 1,
+      exp: 0,
+      ammo,
+      hasMoved: false,
+      hasActed: false,
+      isGarrisoned
+    };
+    state.units[uid] = unit;
+    if (isGarrisoned) {
+      const cell = state.map[cellKey(col, row)];
+      if (cell && !cell.garrisonIds.includes(uid)) {
+        cell.garrisonIds.push(uid);
+      }
+    }
+    return unit;
+  }
+
+  function removeUnit(uid) {
+    const u = state.units[uid];
+    if (!u) return;
+    if (u.isGarrisoned) {
+      const cell = state.map[cellKey(u.col, u.row)];
+      if (cell) {
+        cell.garrisonIds = cell.garrisonIds.filter(id => id !== uid);
+      }
+    }
+    delete state.units[uid];
+    if (ui.selectedUnitId === uid) ui.selectedUnitId = null;
+  }
+
+  /* =========================================================
+   * 6. 平衡隨機對稱地圖生成器（180° 點對稱 + 陸路連通驗證）
+   * ========================================================= */
+  const SECTOR_NAMES = ['翠綠群島', '雙峰峽谷', '紅藍高地', '鐵翼前線', '翡翠盆地', '黎明要塞', '烈風走廊', '曙光平原'];
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function mirrorCoord(col, row) {
+    return { col: GRID_W - 1 - col, row: GRID_H - 1 - row };
+  }
+
+  function isGroundConnected(map, start, goal) {
+    const visited = new Set([cellKey(start.col, start.row)]);
+    const queue = [start];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (cur.col === goal.col && cur.row === goal.row) return true;
+      for (const nb of getNeighbors(cur.col, cur.row)) {
+        const k = cellKey(nb.col, nb.row);
+        if (visited.has(k)) continue;
+        const c = map[k];
+        if (!c || c.terrainId === 'mountain') continue;
+        visited.add(k);
+        queue.push(nb);
+      }
+    }
+    return false;
+  }
+
+  function generateBalancedRandomMap() {
+    const map = {};
+    for (let r = 0; r < GRID_H; r++) {
+      for (let c = 0; c < GRID_W; c++) {
+        map[cellKey(c, r)] = {
+          col: c, row: r, terrainId: 'plain', ownerId: null,
+          captureHp: 0, garrisonIds: []
+        };
+      }
+    }
+
+    const setTile = (col, row, terrainId, ownerId = null) => {
+      const cell = map[cellKey(col, row)];
+      if (!cell) return;
+      cell.terrainId = terrainId;
+      cell.ownerId = ownerId;
+      cell.captureHp = TERRAIN_TABLE[terrainId].captureHp;
+    };
+
+    // 藍軍首都位於左上區，紅軍首都點對稱位於右下區
+    const blueCap = { col: randInt(1, 2), row: randInt(1, 2) };
+    const redCap = mirrorCoord(blueCap.col, blueCap.row);
+    setTile(blueCap.col, blueCap.row, 'capital', 'BLUE');
+    setTile(redCap.col, redCap.row, 'capital', 'RED');
+
+    const used = new Set([cellKey(blueCap.col, blueCap.row), cellKey(redCap.col, redCap.row)]);
+    const claimPair = (c, r, terrainId, ownerBlue = null, ownerRed = null) => {
+      const m = mirrorCoord(c, r);
+      const k1 = cellKey(c, r), k2 = cellKey(m.col, m.row);
+      if (k1 === k2 || used.has(k1) || used.has(k2)) return false;
+      setTile(c, r, terrainId, ownerBlue);
+      setTile(m.col, m.row, terrainId, ownerRed);
+      used.add(k1);
+      used.add(k2);
+      return true;
+    };
+
+    // 依距離範圍挑選點對稱位置
+    const findCandidates = (minD, maxD, extraCheck = null) => {
+      const list = [];
       for (let r = 0; r < GRID_H; r++) {
         for (let c = 0; c < GRID_W; c++) {
-          const k = cellKey(c, r);
-          if (k === startKey || reachableMap.has(k)) continue;
-          const d = hexDistanceByOffset(o.col, o.row, c, r);
-          if (d >= minR && d <= maxR) outer.add(k);
+          const m = mirrorCoord(c, r);
+          const k1 = cellKey(c, r), k2 = cellKey(m.col, m.row);
+          if (k1 === k2 || used.has(k1) || used.has(k2)) continue;
+          const d = hexDistance(blueCap, { col: c, row: r });
+          if (d >= minD && d <= maxD) {
+            if (!extraCheck || extraCheck(c, r, d)) list.push({ col: c, row: r });
+          }
+        }
+      }
+      return list;
+    };
+
+    const placeSymmetric = (count, minD, maxD, terrainId, ownerBlue = null, ownerRed = null, extraCheck = null) => {
+      let placed = 0;
+      for (let i = 0; i < count; i++) {
+        const cands = findCandidates(minD, maxD, extraCheck);
+        if (cands.length === 0) break;
+        const pick = pickRandom(cands);
+        if (claimPair(pick.col, pick.row, terrainId, ownerBlue, ownerRed)) placed++;
+      }
+      return placed;
+    };
+
+    // 1. 雙方初始各 2 座城市（距離首都 1~2 格）
+    placeSymmetric(2, 1, 2, 'city', 'BLUE', 'RED');
+
+    // 2. 雙方近距中立工廠 1 座（距離首都 2~3 格，供步兵開局搶佔將工業力由 5 升至 10）
+    placeSymmetric(1, 2, 3, 'factory', null, null);
+
+    // 3. 雙方近距中立煉油廠 1 座（距離首都 2~4 格）
+    placeSymmetric(1, 2, 4, 'refinery', null, null);
+
+    // 4. 雙方各 1 座中立空軍基地（距離首都 6~7 格，刻意略大於初始工業力 5，佔領工廠後即解鎖！）
+    placeSymmetric(1, 6, 7, 'air_base', null, null, (c, r) => {
+      return hexDistance(redCap, { col: c, row: r }) >= 5;
+    });
+
+    // 5. 前線爭奪中立城市 3 對（距離首都 4~6 格）
+    placeSymmetric(3, 4, 6, 'city', null, null);
+
+    // 6. 額外中立煉油廠 1 對（中央爭奪點）
+    placeSymmetric(1, 5, 7, 'refinery', null, null);
+
+    // 7. 隨機對稱森林（12~16 對）
+    placeSymmetric(randInt(12, 16), 1, 8, 'forest', null, null);
+
+    // 8. 隨機對稱山岳（4~7 對，每次放置後驗證首都間陸路 100% 連通）
+    const mountainCount = randInt(4, 7);
+    let mPlaced = 0;
+    let attempts = 0;
+    while (mPlaced < mountainCount && attempts < 60) {
+      attempts++;
+      const cands = findCandidates(3, 8, (c, r) => hexDistance(redCap, { col: c, row: r }) >= 3);
+      if (cands.length === 0) break;
+      const p = pickRandom(cands);
+      const m = mirrorCoord(p.col, p.row);
+      setTile(p.col, p.row, 'mountain', null);
+      setTile(m.col, m.row, 'mountain', null);
+      if (isGroundConnected(map, blueCap, redCap)) {
+        used.add(cellKey(p.col, p.row));
+        used.add(cellKey(m.col, m.row));
+        mPlaced++;
+      } else {
+        setTile(p.col, p.row, 'plain', null);
+        setTile(m.col, m.row, 'plain', null);
+      }
+    }
+
+    const seedNum = randInt(1000, 9999);
+    const sectorName = `${pickRandom(SECTOR_NAMES)} #${seedNum}`;
+    return { map, blueCap, redCap, sectorName };
+  }
+
+  /* =========================================================
+   * 7. 條件式 ZOC、Dijkstra 尋路與外圍武器／補給覆蓋計算
+   * ========================================================= */
+  function unitCanAttackCategory(enemyUnit, targetCategory) {
+    const lo = getLoadout(enemyUnit);
+    for (const wid of lo.weapons) {
+      if ((enemyUnit.ammo[wid] || 0) <= 0) continue;
+      const w = WEAPON_TABLE[wid];
+      if (w.attackPower[targetCategory] !== null) return true;
+    }
+    return false;
+  }
+
+  function isCellInEnemyZOC(col, row, movingUnit) {
+    const cat = UNIT_CATALOG[movingUnit.catalogId];
+    for (const nb of getNeighbors(col, row)) {
+      const units = getFieldUnitsAt(nb.col, nb.row);
+      for (const e of units) {
+        if (e.factionId === movingUnit.factionId) continue;
+        // 條件式 ZOC：僅當敵軍持有剩餘彈藥且可攻擊我方分類之武裝時生效
+        if (unitCanAttackCategory(e, cat.category)) {
+          return true;
         }
       }
     }
-  };
-
-  for (const w of activeWeapons) {
-    if (w.tags.includes('NO_MOVE_FIRE')) {
-      // 移動後不可開火之武器（如自走砲），僅從起點投射射程
-      projectFrom([{ col: unit.col, row: unit.row }], w.minRange, w.maxRange);
-    } else {
-      projectFrom(moveCoords, w.minRange, w.maxRange);
-    }
+    return false;
   }
-  return outer;
-}
 
-// 取得單位當前可用於攻擊指定目標的武裝列表
-// ... existing code ...
-// 兩軍交戰分屏 Pop-up 動畫演出（Advance Wars Re-Boot Camp 風格）
-function playCombatAnimation(atk, def, atkW, atkRes, counterW, defRes) {
-  return new Promise(resolve => {
-    const modal = document.getElementById('battlePopupModal');
-    const bCanvas = document.getElementById('battleCanvas');
-    const bCtx = bCanvas.getContext('2d');
-    const callout = document.getElementById('bpCallout');
-    const skipBtn = document.getElementById('btnSkipBattle');
+  function computeReachable(unit) {
+    const cat = UNIT_CATALOG[unit.catalogId];
+    const lo = getLoadout(unit);
+    const maxMove = Math.min(lo.moveRange, unit.fuel);
+    const reachable = new Map();
+    const startKey = cellKey(unit.col, unit.row);
 
+    const bestCost = new Map([[startKey, 0]]);
+    const parent = new Map();
+    const queue = [{ col: unit.col, row: unit.row, cost: 0, stoppedByZoc: false }];
+
+    // 若單位正駐留於基地且外部同高度空著，允許直接出擊於基地格本身
+    if (unit.isGarrisoned && !getFieldUnitAtAltitude(unit.col, unit.row, cat.altitude)) {
+      reachable.set(startKey, { cost: 0, path: [{ col: unit.col, row: unit.row }] });
+    }
+
+    while (queue.length > 0) {
+      queue.sort((a, b) => a.cost - b.cost);
+      const cur = queue.shift();
+      const ck = cellKey(cur.col, cur.row);
+      if (cur.cost > (bestCost.get(ck) ?? Infinity)) continue;
+      if (cur.stoppedByZoc) continue;
+
+      for (const nb of getNeighbors(cur.col, cur.row)) {
+        const nk = cellKey(nb.col, nb.row);
+        const cell = state.map[nk];
+        if (!cell) continue;
+
+        const mCost = TERRAIN_TABLE[cell.terrainId].moveCost[cat.moveType];
+        if (mCost === null || mCost === undefined) continue;
+
+        // 不可穿越敵軍佔據的同高度格
+        const occSameAlt = getFieldUnitAtAltitude(nb.col, nb.row, cat.altitude);
+        if (occSameAlt && occSameAlt.factionId !== unit.factionId) continue;
+
+        const nextCost = cur.cost + mCost;
+        if (nextCost > maxMove) continue;
+
+        if (nextCost < (bestCost.get(nk) ?? Infinity)) {
+          bestCost.set(nk, nextCost);
+          parent.set(nk, cur);
+
+          const zocHit = isCellInEnemyZOC(nb.col, nb.row, unit);
+          queue.push({ col: nb.col, row: nb.row, cost: nextCost, stoppedByZoc: zocHit });
+
+          // 停靠檢查：目標格不可有友軍同高度單位佔據
+          if (!occSameAlt) {
+            const path = [];
+            let trace = { col: nb.col, row: nb.row };
+            while (trace) {
+              path.unshift({ col: trace.col, row: trace.row });
+              const tk = cellKey(trace.col, trace.row);
+              trace = parent.get(tk) || null;
+            }
+            reachable.set(nk, { cost: nextCost, path });
+          }
+        }
+      }
+    }
+
+    return reachable;
+  }
+
+  function computeMoveOverlays(unit, reachableMap) {
+    const cat = UNIT_CATALOG[unit.catalogId];
+    const lo = getLoadout(unit);
+    const attackRangeSet = new Set();
+    const supplyRangeSet = new Set();
+    let onlyNoMoveFire = false;
+
+    // 1. 武器外圍覆蓋計算
+    const activeWeapons = lo.weapons.filter(wid => (unit.ammo[wid] || 0) > 0);
+    if (activeWeapons.length > 0) {
+      const movableWeapons = activeWeapons.filter(wid => !WEAPON_TABLE[wid].tags.includes('NO_MOVE_FIRE'));
+      const noMoveWeapons = activeWeapons.filter(wid => WEAPON_TABLE[wid].tags.includes('NO_MOVE_FIRE'));
+
+      if (movableWeapons.length === 0 && noMoveWeapons.length > 0) {
+        onlyNoMoveFire = true;
+        // 僅有移動後不可開火武裝（自走砲）：顯示從原地出發之射程
+        for (const wid of noMoveWeapons) {
+          const w = WEAPON_TABLE[wid];
+          for (let r = 0; r < GRID_H; r++) {
+            for (let c = 0; c < GRID_W; c++) {
+              const d = hexDistance(unit, { col: c, row: r });
+              if (d >= w.minRange && d <= w.maxRange) {
+                const k = cellKey(c, r);
+                if (!reachableMap.has(k)) attackRangeSet.add(k);
+              }
+            }
+          }
+        }
+      } else {
+        // 可移動後開火之武裝：自所有可停靠點（含原地）投射射程外圍
+        const origins = [{ col: unit.col, row: unit.row }];
+        for (const k of reachableMap.keys()) {
+          const [c, r] = k.split(',').map(Number);
+          origins.push({ col: c, row: r });
+        }
+        for (const wid of movableWeapons) {
+          const w = WEAPON_TABLE[wid];
+          for (const o of origins) {
+            for (let r = 0; r < GRID_H; r++) {
+              for (let c = 0; c < GRID_W; c++) {
+                const d = hexDistance(o, { col: c, row: r });
+                if (d >= w.minRange && d <= w.maxRange) {
+                  const k = cellKey(c, r);
+                  if (!reachableMap.has(k) && k !== cellKey(unit.col, unit.row)) {
+                    attackRangeSet.add(k);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2. 具補給能力單位：外圍追加可補給範圍（相鄰 1 格）
+    if (cat.traits.includes('ADJACENT_FUEL')) {
+      const origins = [{ col: unit.col, row: unit.row }];
+      for (const k of reachableMap.keys()) {
+        const [c, r] = k.split(',').map(Number);
+        origins.push({ col: c, row: r });
+      }
+      for (const o of origins) {
+        for (const nb of getNeighbors(o.col, o.row)) {
+          const k = cellKey(nb.col, nb.row);
+          if (!reachableMap.has(k) && k !== cellKey(unit.col, unit.row)) {
+            supplyRangeSet.add(k);
+          }
+        }
+      }
+    }
+
+    return { attackRangeSet, supplyRangeSet, onlyNoMoveFire };
+  }
+
+  /* =========================================================
+   * 8. 戰鬥公式、攻擊目標與後勤判定
+   * ========================================================= */
+  function countAdjacentAllies(targetUnit, attackerFactionId, excludeUid) {
+    let cnt = 0;
+    for (const nb of getNeighbors(targetUnit.col, targetUnit.row)) {
+      const units = getFieldUnitsAt(nb.col, nb.row);
+      for (const u of units) {
+        if (u.factionId === attackerFactionId && u.uid !== excludeUid) {
+          cnt++;
+        }
+      }
+    }
+    return cnt;
+  }
+
+  function calcSingleAttack(atk, def, weaponId) {
     const atkCat = UNIT_CATALOG[atk.catalogId];
     const defCat = UNIT_CATALOG[def.catalogId];
-    const atkTerrain = TERRAIN_TABLE[state.map[cellKey(atk.col, atk.row)].terrainId];
-    const defTerrain = TERRAIN_TABLE[state.map[cellKey(def.col, def.row)].terrainId];
+    const defLo = getLoadout(def);
+    const weapon = WEAPON_TABLE[weaponId];
+    const baseAtk = weapon.attackPower[defCat.category];
+    if (baseAtk === null || baseAtk === undefined) return { damage: 0, effAtk: 0, effDef: 1, supportCount: 0 };
 
-    // 初始化標頭與血條
-    document.getElementById('bpAtkHeader').style.background = FACTION_META[atk.factionId].main;
-    document.getElementById('bpDefHeader').style.background = FACTION_META[def.factionId].main;
-    document.getElementById('bpAtkName').textContent = `${FACTION_META[atk.factionId].name} ${atkCat.name}`;
-    document.getElementById('bpAtkLv').textContent = `Lv.${atk.level}`;
-    document.getElementById('bpDefName').textContent = `${FACTION_META[def.factionId].name} ${defCat.name}`;
-    document.getElementById('bpDefMeta').textContent = `Lv.${def.level}｜🛡️+${defCat.altitude === 'GROUND' ? defTerrain.defenseBonus : 0}`;
+    const supportCount = countAdjacentAllies(def, atk.factionId, atk.uid);
+    const lvMult = 1 + 0.08 * (atk.level - 1);
+    const supMult = 1 + 0.10 * supportCount;
+    const effAtk = baseAtk * atk.hp * lvMult * supMult;
 
-    let curAtkHp = atk.hp;
-    let curDefHp = def.hp;
-    const finalDefHp = Math.max(0, def.hp - atkRes.dmg);
-    const finalAtkHp = defRes ? Math.max(0, atk.hp - defRes.dmg) : atk.hp;
+    const defCell = state.map[cellKey(def.col, def.row)];
+    const terrainDef = defCat.altitude === 'GROUND' ? TERRAIN_TABLE[defCell.terrainId].defenseBonus : 0;
+    const missileDef = weapon.tags.includes('MISSILE') ? defLo.missileDef : 0;
+    const effDef = Math.max(1, (defCat.defenseByAltitude[atkCat.altitude] || 30) + terrainDef + missileDef);
 
-    const syncBars = () => {
-      document.getElementById('bpAtkHpBar').style.width = `${(curAtkHp / 10) * 100}%`;
-      document.getElementById('bpAtkHpText').textContent = `${curAtkHp}/10`;
-      document.getElementById('bpDefHpBar').style.width = `${(curDefHp / 10) * 100}%`;
-      document.getElementById('bpDefHpText').textContent = `${curDefHp}/10`;
+    const rawDmg = Math.round(effAtk / effDef);
+    const damage = Math.max(0, Math.min(def.hp, rawDmg));
+    return { damage, effAtk: Math.round(effAtk), effDef, terrainDef, missileDef, supportCount };
+  }
+
+  function getBestWeaponAgainst(atk, def, hasMoved) {
+    const defCat = UNIT_CATALOG[def.catalogId];
+    const lo = getLoadout(atk);
+    const dist = hexDistance(atk, def);
+    let bestWid = null;
+    let bestDmg = -1;
+
+    for (const wid of lo.weapons) {
+      if ((atk.ammo[wid] || 0) <= 0) continue;
+      const w = WEAPON_TABLE[wid];
+      if (hasMoved && w.tags.includes('NO_MOVE_FIRE')) continue;
+      if (dist < w.minRange || dist > w.maxRange) continue;
+      if (w.attackPower[defCat.category] === null) continue;
+      const res = calcSingleAttack(atk, def, wid);
+      if (res.damage > bestDmg) {
+        bestDmg = res.damage;
+        bestWid = wid;
+      }
+    }
+    return bestWid;
+  }
+
+  function getAttackableTargets(unit, hasMoved) {
+    const map = new Map();
+    if (unit.isGarrisoned) return map;
+    for (const other of Object.values(state.units)) {
+      if (other.isGarrisoned || other.factionId === unit.factionId) continue;
+      const wid = getBestWeaponAgainst(unit, other, hasMoved);
+      if (wid) map.set(other.uid, wid);
+    }
+    return map;
+  }
+
+  function computeCombatForecast(atk, def, weaponId) {
+    const dist = hexDistance(atk, def);
+    const atkRes = calcSingleAttack(atk, def, weaponId);
+
+    // 反擊判定：同時交火，只要防守方有距離合法且有彈藥之武裝即能反擊
+    // （間接攻擊距離 >= 2 若防守方無相應射程武裝則無法反擊）
+    let counterWeaponId = null;
+    if (dist === 1 || dist >= 2) {
+      // 反擊時不受 NO_MOVE_FIRE 限制（防守方未移動）
+      counterWeaponId = getBestWeaponAgainst(def, atk, false);
+    }
+    const defRes = counterWeaponId
+      ? calcSingleAttack(def, atk, counterWeaponId)
+      : { damage: 0, effAtk: 0, effDef: 1, terrainDef: 0, missileDef: 0, supportCount: 0 };
+
+    return {
+      dist,
+      weaponId,
+      counterWeaponId,
+      atkDamage: atkRes.damage,
+      defDamage: defRes.damage,
+      atkDetail: atkRes,
+      defDetail: defRes
     };
-    syncBars();
+  }
+
+  function canGarrisonHere(unit) {
+    if (unit.isGarrisoned) return false;
+    const cell = state.map[cellKey(unit.col, unit.row)];
+    if (!cell || cell.ownerId !== unit.factionId) return false;
+    const t = TERRAIN_TABLE[cell.terrainId];
+    const cat = UNIT_CATALOG[unit.catalogId];
+    return t.storageCap > 0 &&
+      t.allowedStorageAltitudes.includes(cat.altitude) &&
+      cell.garrisonIds.length < t.storageCap;
+  }
+
+  function hasAdjacentNeedyAlly(unit) {
+    const cat = UNIT_CATALOG[unit.catalogId];
+    if (unit.isGarrisoned || !cat.traits.includes('ADJACENT_FUEL')) return false;
+    for (const nb of getNeighbors(unit.col, unit.row)) {
+      for (const ally of getFieldUnitsAt(nb.col, nb.row)) {
+        if (ally.factionId !== unit.factionId) continue;
+        const aCat = UNIT_CATALOG[ally.catalogId];
+        if (aCat.altitude !== 'GROUND') continue;
+        const aLo = getLoadout(ally);
+        if (ally.fuel < aLo.maxFuel) return true;
+      }
+    }
+    return false;
+  }
+
+  function hasAnyPostMoveAction(unit) {
+    const cat = UNIT_CATALOG[unit.catalogId];
+    const cell = state.map[cellKey(unit.col, unit.row)];
+    const t = TERRAIN_TABLE[cell.terrainId];
+    if (getAttackableTargets(unit, true).size > 0) return true;
+    if (cat.traits.includes('CAPTURE') && t.isBase && cell.ownerId !== unit.factionId) return true;
+    if (canGarrisonHere(unit)) return true;
+    if (hasAdjacentNeedyAlly(unit)) return true;
+    return false;
+  }
+
+  /* =========================================================
+   * 9. 升級彈窗（手動關閉）與補給特效
+   * ========================================================= */
+  let levelUpResolve = null;
+
+  function showLevelUpPopup(unit, oldLv, newLv) {
+    return new Promise((resolve) => {
+      sound.sfx('levelup');
+      const fac = FACTION_META[unit.factionId];
+      const cat = UNIT_CATALOG[unit.catalogId];
+      document.getElementById('luUnitTitle').textContent = `${fac.icon} ${fac.name} ${cat.name}`;
+      document.getElementById('luOldLv').textContent = `Lv.${oldLv}`;
+      document.getElementById('luNewLv').textContent = `★ Lv.${newLv}`;
+      const bonusPct = (newLv - 1) * 8;
+      document.getElementById('luBoostText').textContent = `⚔️ 戰鬥火力與練度加成提升至 +${bonusPct}%！`;
+      document.getElementById('levelUpModal').classList.remove('hidden');
+      levelUpResolve = resolve;
+    });
+  }
+
+  async function awardExpAndCheckLevelUp(unit, gainedExp) {
+    if (!unit || !state.units[unit.uid] || unit.level >= 5) return;
+    unit.exp += gainedExp;
+    const oldLv = unit.level;
+    while (unit.level < 5 && unit.exp >= 10) {
+      unit.exp -= 10;
+      unit.level++;
+    }
+    if (unit.level > oldLv) {
+      addLog(`⭐ ${FACTION_META[unit.factionId].name}${UNIT_CATALOG[unit.catalogId].name} 晉升至 Lv.${unit.level}！`);
+      await showLevelUpPopup(unit, oldLv, unit.level);
+    }
+  }
+
+  function triggerResupplyVfx(col, row, amount) {
+    ui.resupplyFx.push({
+      col, row, amount,
+      startTime: performance.now(),
+      duration: 1100
+    });
+  }
+
+  function performAdjacentResupply(unit) {
+    const fac = state.factions[unit.factionId];
+    let count = 0;
+    let totalUsed = 0;
+    for (const nb of getNeighbors(unit.col, unit.row)) {
+      for (const ally of getFieldUnitsAt(nb.col, nb.row)) {
+        if (ally.factionId !== unit.factionId) continue;
+        const aCat = UNIT_CATALOG[ally.catalogId];
+        if (aCat.altitude !== 'GROUND') continue;
+        const aLo = getLoadout(ally);
+        const need = aLo.maxFuel - ally.fuel;
+        if (need <= 0) continue;
+
+        let added = 0;
+        if (fac.fuelReserve >= need) {
+          fac.fuelReserve -= need;
+          ally.fuel = aLo.maxFuel;
+          added = need;
+        } else {
+          const fromPool = fac.fuelReserve;
+          const remain = need - fromPool;
+          const fundCost = remain * 10;
+          if (fac.funds >= fundCost) {
+            fac.fuelReserve = 0;
+            fac.funds -= fundCost;
+            ally.fuel = aLo.maxFuel;
+            added = need;
+          } else if (fromPool > 0) {
+            fac.fuelReserve = 0;
+            ally.fuel += fromPool;
+            added = fromPool;
+          }
+        }
+        if (added > 0) {
+          count++;
+          totalUsed += added;
+          triggerResupplyVfx(ally.col, ally.row, added);
+        }
+      }
+    }
+    if (count > 0) {
+      sound.sfx('resupply');
+      addLog(`⛽ ${FACTION_META[unit.factionId].name}補給車為 ${count} 支友軍補給共 +${totalUsed} 燃料！`);
+    } else {
+      sound.sfx('cancel');
+      addLog(`⚠️ 儲備燃料與資金不足，無法完成補給。`);
+    }
+    unit.hasActed = true;
+    afterUnitStandby();
+  }
+
+  /* =========================================================
+   * 10. 演出鎖定、逐格移動與同步交火動畫（Pop-up Window）
+   * ========================================================= */
+  function setAnimLock(locked, label = '部隊移動中...') {
+    ui.isAnimating = locked;
+    const pill = document.getElementById('animLockPill');
+    document.getElementById('animLockText').textContent = label;
+    pill.classList.toggle('hidden', !locked);
+  }
+
+  function animateMoveAlongPath(unit, path, fuelCost) {
+    return new Promise((resolve) => {
+      const cat = UNIT_CATALOG[unit.catalogId];
+      // 若為據點出擊，先移出收納列表
+      if (unit.isGarrisoned) {
+        const originCell = state.map[cellKey(unit.col, unit.row)];
+        if (originCell) {
+          originCell.garrisonIds = originCell.garrisonIds.filter(id => id !== unit.uid);
+        }
+        unit.isGarrisoned = false;
+      }
+
+      if (!path || path.length <= 1) {
+        unit.hasMoved = true;
+        resolve();
+        return;
+      }
+
+      setAnimLock(true, `${FACTION_META[unit.factionId].name}${cat.name} 移動中...`);
+      let seg = 0;
+      const segDur = 145;
+      let segStart = performance.now();
+      sound.sfx(`step_${cat.moveType}`);
+
+      const stepFrame = (now) => {
+        const t = Math.min(1, (now - segStart) / segDur);
+        const fromP = hexToPixel(path[seg].col, path[seg].row);
+        const toP = hexToPixel(path[seg + 1].col, path[seg + 1].row);
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+        ui.movingAnim = {
+          unitId: unit.uid,
+          x: fromP.x + (toP.x - fromP.x) * ease,
+          y: fromP.y + (toP.y - fromP.y) * ease,
+          bounce: Math.sin(t * Math.PI) * (cat.altitude === 'HIGH_AIR' ? 3 : 6)
+        };
+
+        if (t >= 1) {
+          seg++;
+          if (seg >= path.length - 1) {
+            const dest = path[path.length - 1];
+            unit.col = dest.col;
+            unit.row = dest.row;
+            unit.fuel = Math.max(0, unit.fuel - fuelCost);
+            unit.hasMoved = true;
+            ui.movingAnim = null;
+            setAnimLock(false);
+            resolve();
+            return;
+          }
+          segStart = now;
+          sound.sfx(`step_${cat.moveType}`);
+        }
+        requestAnimationFrame(stepFrame);
+      };
+
+      requestAnimationFrame(stepFrame);
+    });
+  }
+
+  /* ---- 雙方同步交火分屏動畫（Advance Wars 風格） ---- */
+  function drawBattleBackdrop(ctx, x, y, w, h, terrainId, isAir) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+
+    // 天空漸層
+    const sky = ctx.createLinearGradient(0, y, 0, y + h);
+    sky.addColorStop(0, isAir ? '#0284c7' : '#38bdf8');
+    sky.addColorStop(0.62, '#bae6fd');
+    sky.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = sky;
+    ctx.fillRect(x, y, w, h);
+
+    // 蓬鬆雲朵
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 3; i++) {
+      const cx = x + 55 + i * 115;
+      const cy = y + 36 + (i % 2) * 18;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.arc(cx + 16, cy - 6, 22, 0, Math.PI * 2);
+      ctx.arc(cx + 34, cy, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (isAir) {
+      // 高空雲海
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.ellipse(x + i * 85, y + h - 22, 65, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // 遠景丘陵與地表
+      const groundY = y + h * 0.60;
+      ctx.fillStyle = terrainId === 'mountain' ? '#94a3b8' : '#4ade80';
+      ctx.beginPath();
+      ctx.moveTo(x, groundY);
+      ctx.quadraticCurveTo(x + w * 0.28, groundY - 34, x + w * 0.55, groundY - 8);
+      ctx.quadraticCurveTo(x + w * 0.82, groundY - 28, x + w, groundY);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = TERRAIN_TABLE[terrainId]?.color || '#86efac';
+      ctx.fillRect(x, groundY, w, h - (groundY - y));
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x, groundY);
+      ctx.lineTo(x + w, groundY);
+      ctx.stroke();
+
+      // 地形細節裝飾
+      if (terrainId === 'forest') {
+        for (let i = 0; i < 5; i++) {
+          const tx = x + 36 + i * 68;
+          const ty = groundY - 6 + (i % 2) * 14;
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(tx - 4, ty, 8, 16);
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(tx, ty - 6, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      } else if (['capital', 'city', 'air_base', 'factory', 'refinery'].includes(terrainId)) {
+        for (let i = 0; i < 3; i++) {
+          const bx = x + 48 + i * 95;
+          const bh = terrainId === 'capital' ? 54 : 38 + (i % 2) * 12;
+          ctx.fillStyle = terrainId === 'capital' ? '#fef08a' : '#e2e8f0';
+          ctx.fillRect(bx, groundY - bh + 8, 42, bh);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx, groundY - bh + 8, 42, bh);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(bx + 8, groundY - bh + 16, 10, 10);
+          ctx.fillRect(bx + 24, groundY - bh + 16, 10, 10);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawBattleSprite(ctx, catalogId, factionId, cx, cy, scale, facingRight) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (!facingRight) ctx.scale(-1, 1);
+    ctx.scale(scale, scale);
+
+    const fac = FACTION_META[factionId];
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.4;
+
+    if (catalogId === 'infantry') {
+      // 步兵模型
+      ctx.fillStyle = fac.main;
+      ctx.beginPath(); ctx.roundRect(-8, -4, 16, 18, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath(); ctx.arc(0, -11, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fac.light;
+      ctx.beginPath(); ctx.arc(0, -13, 8, Math.PI, 0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(3, -3, 18, 4); ctx.strokeRect(3, -3, 18, 4);
+    } else if (catalogId === 'mbt') {
+      // 主力戰車
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.roundRect(-24, 6, 48, 13, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fac.main;
+      ctx.beginPath(); ctx.roundRect(-22, -4, 44, 13, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fac.light;
+      ctx.beginPath(); ctx.roundRect(-12, -16, 24, 13, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(10, -12, 22, 4.5); ctx.strokeRect(10, -12, 22, 4.5);
+    } else if (catalogId === 'spg') {
+      // 自走砲（上揚長砲管）
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.roundRect(-24, 7, 48, 12, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fac.main;
+      ctx.beginPath(); ctx.roundRect(-22, -6, 42, 15, 4); ctx.fill(); ctx.stroke();
+      ctx.save();
+      ctx.translate(4, -6);
+      ctx.rotate(-0.48);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, -3, 28, 6); ctx.strokeRect(0, -3, 28, 6);
+      ctx.restore();
+    } else if (catalogId === 'sam') {
+      // 防空飛彈車
+      ctx.fillStyle = fac.main;
+      ctx.beginPath(); ctx.roundRect(-22, -2, 44, 14, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      [-14, 0, 14].forEach(wx => { ctx.beginPath(); ctx.arc(wx, 14, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+      ctx.save();
+      ctx.translate(-4, -3);
+      ctx.rotate(-0.55);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-6, -12, 24, 12); ctx.strokeRect(-6, -12, 24, 12);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(14, -10, 6, 3);
+      ctx.fillRect(14, -5, 6, 3);
+      ctx.restore();
+    } else if (catalogId === 'fighter_atk') {
+      // 戰鬥攻擊機
+      ctx.fillStyle = fac.main;
+      ctx.beginPath();
+      ctx.moveTo(28, 0); ctx.lineTo(-18, -8); ctx.lineTo(-24, -16); ctx.lineTo(-14, 0);
+      ctx.lineTo(-24, 12); ctx.lineTo(-16, 7); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fac.light;
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-12, -18); ctx.lineTo(-16, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.ellipse(8, -4, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      // 補給車
+      ctx.fillStyle = fac.main;
+      ctx.beginPath(); ctx.roundRect(-22, -6, 30, 18, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fac.light;
+      ctx.beginPath(); ctx.roundRect(8, -2, 14, 14, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-16, -2, 18, 9); ctx.strokeRect(-16, -2, 18, 9);
+      ctx.fillStyle = '#1e293b';
+      [-13, 13].forEach(wx => { ctx.beginPath(); ctx.arc(wx, 14, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+    }
+    ctx.restore();
+  }
+
+  function drawWeaponProjectile(ctx, weaponId, progress, fromX, fromY, toX, toY) {
+    const t = Math.max(0, Math.min(1, progress));
+    const px = fromX + (toX - fromX) * t;
+    let py = fromY + (toY - fromY) * t;
+
+    ctx.save();
+    if (weaponId === 'howitzer_155') {
+      // 高拋物線榴彈砲
+      py -= Math.sin(t * Math.PI) * 92;
+      ctx.fillStyle = '#fb923c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (weaponId === 'aam_mid' || weaponId === 'sam_launcher') {
+      // 尾煙飛彈
+      py -= Math.sin(t * Math.PI) * 28;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(fromX + (toX - fromX) * Math.max(0, t - 0.22), fromY + (toY - fromY) * Math.max(0, t - 0.22));
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (weaponId === 'guided_bomb') {
+      // 俯衝導引炸彈
+      py = (fromY - 45) + (toY - (fromY - 45)) * (t * t);
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(px, py, 9, 5, Math.PI / 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (weaponId === 'tank_120mm') {
+      // 高速穿甲砲彈
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(fromX + (toX - fromX) * Math.max(0, t - 0.16), py);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // 步槍／機槍／機砲曳光彈連射
+      for (let i = 0; i < 3; i++) {
+        const sub = Math.max(0, Math.min(1, t - i * 0.12));
+        const bx = fromX + (toX - fromX) * sub;
+        const by = fromY + (toY - fromY) * sub + (i - 1) * 10;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(bx - (toX > fromX ? 14 : -14), by);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function playBattleAnimation(atk, def, forecast) {
+    return new Promise((resolve) => {
+      setAnimLock(true, '⚔️ 兩軍交戰演出中...');
+      const modal = document.getElementById('battlePopupModal');
+      const bCanvas = document.getElementById('battleCanvas');
+      const bctx = bCanvas.getContext('2d');
+      const callout = document.getElementById('bpCallout');
+
+      const atkCat = UNIT_CATALOG[atk.catalogId];
+      const defCat = UNIT_CATALOG[def.catalogId];
+      const atkFac = FACTION_META[atk.factionId];
+      const defFac = FACTION_META[def.factionId];
+      const atkCell = state.map[cellKey(atk.col, atk.row)];
+      const defCell = state.map[cellKey(def.col, def.row)];
+
+      const atkStartHp = atk.hp;
+      const defStartHp = def.hp;
+      const atkEndHp = Math.max(0, atkStartHp - forecast.defDamage);
+      const defEndHp = Math.max(0, defStartHp - forecast.atkDamage);
+
+      document.getElementById('bpAtkHeader').style.background = atkFac.main;
+      document.getElementById('bpDefHeader').style.background = defFac.main;
+      document.getElementById('bpAtkName').textContent = `${atkFac.icon} ${atkFac.name} ${atkCat.name}`;
+      document.getElementById('bpDefName').textContent = `${defFac.icon} ${defFac.name} ${defCat.name}`;
+      document.getElementById('bpAtkLv').textContent = `Lv.${atk.level}`;
+      document.getElementById('bpDefMeta').textContent = `Lv.${def.level} 🛡️+${forecast.atkDetail.terrainDef}`;
+
+      const setBars = (aHp, dHp) => {
+        document.getElementById('bpAtkHpBar').style.width = `${(aHp / 10) * 100}%`;
+        document.getElementById('bpAtkHpText').textContent = `${aHp}/10`;
+        document.getElementById('bpDefHpBar').style.width = `${(dHp / 10) * 100}%`;
+        document.getElementById('bpDefHpText').textContent = `${dHp}/10`;
+      };
+      setBars(atkStartHp, defStartHp);
+
+      const atkWName = WEAPON_TABLE[forecast.weaponId].name;
+      const defWName = forecast.counterWeaponId ? WEAPON_TABLE[forecast.counterWeaponId].name : null;
+      callout.textContent = defWName
+        ? `⚔️ 同時交火！${atkWName} ✕ ${defWName}`
+        : `🔥 ${atkWName} 單方面打擊！`;
+      callout.classList.remove('hidden');
+      modal.classList.remove('hidden');
+
+      let skipped = false;
+      let rafId = null;
+      const finish = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        modal.classList.add('hidden');
+        setAnimLock(false);
+        resolve();
+      };
+
+      document.getElementById('btnSkipBattle').onclick = () => {
+        skipped = true;
+        finish();
+      };
+
+      const startTime = performance.now();
+      const totalDur = 1750;
+      let firedSfx = false;
+      let hitSfx = false;
+
+      const drawFrame = (now) => {
+        if (skipped) return;
+        const elapsed = now - startTime;
+        const p = Math.min(1, elapsed / totalDur);
+
+        const W = bCanvas.width;
+        const H = bCanvas.height;
+        const half = W / 2;
+
+        // 0.00 ~ 0.16 準備 | 0.16 ~ 0.62 雙方同時開火彈道 | 0.62 ~ 1.00 同步爆炸扣血震動
+        const isFiring = p >= 0.16 && p < 0.62;
+        const fireProg = isFiring ? (p - 0.16) / 0.46 : 0;
+        const isImpact = p >= 0.62;
+        const impactProg = isImpact ? (p - 0.62) / 0.38 : 0;
+
+        if (isFiring && !firedSfx) {
+          firedSfx = true;
+          sound.sfx(forecast.weaponId);
+          if (forecast.counterWeaponId) {
+            setTimeout(() => { if (!skipped) sound.sfx(forecast.counterWeaponId); }, 70);
+          }
+        }
+        if (isImpact && !hitSfx) {
+          hitSfx = true;
+          if (forecast.atkDamage > 0 || forecast.defDamage > 0) sound.sfx('explode');
+          setBars(atkEndHp, defEndHp);
+        }
+
+        const shakeAmt = isImpact && impactProg < 0.55 ? (1 - impactProg / 0.55) * 9 : 0;
+        const atkShakeX = (forecast.defDamage > 0 ? (Math.random() - 0.5) * shakeAmt : 0);
+        const defShakeX = (forecast.atkDamage > 0 ? (Math.random() - 0.5) * shakeAmt : 0);
+
+        bctx.clearRect(0, 0, W, H);
+
+        // 左側：攻方場景；右側：守方場景
+        drawBattleBackdrop(bctx, 0, 0, half, H, atkCell.terrainId, atkCat.altitude === 'HIGH_AIR');
+        drawBattleBackdrop(bctx, half, 0, half, H, defCell.terrainId, defCat.altitude === 'HIGH_AIR');
+
+        // 編隊站位（最多畫 5 個微縮單位代表 1~10 機）
+        const atkCount = Math.ceil((isImpact ? atkEndHp : atkStartHp) / 2);
+        const defCount = Math.ceil((isImpact ? defEndHp : defStartHp) / 2);
+
+        const formation = [
+          { dx: 0, dy: 0 }, { dx: -52, dy: -26 }, { dx: -58, dy: 28 },
+          { dx: -108, dy: -6 }, { dx: 48, dy: 24 }
+        ];
+
+        const atkBaseY = atkCat.altitude === 'HIGH_AIR' ? 128 : 206;
+        const defBaseY = defCat.altitude === 'HIGH_AIR' ? 128 : 206;
+
+        for (let i = 0; i < atkCount; i++) {
+          const f = formation[i % formation.length];
+          const recoil = isFiring ? Math.sin(fireProg * Math.PI * 3) * -4 : 0;
+          drawBattleSprite(bctx, atk.catalogId, atk.factionId, 175 + f.dx + recoil + atkShakeX, atkBaseY + f.dy, 0.92, true);
+        }
+
+        for (let i = 0; i < defCount; i++) {
+          const f = formation[i % formation.length];
+          const recoil = (isFiring && forecast.counterWeaponId) ? Math.sin(fireProg * Math.PI * 3) * 4 : 0;
+          drawBattleSprite(bctx, def.catalogId, def.factionId, half + 165 - f.dx + recoil + defShakeX, defBaseY + f.dy, 0.92, false);
+        }
+
+        // 中央分屏黑線
+        bctx.strokeStyle = '#0f172a';
+        bctx.lineWidth = 5;
+        bctx.beginPath(); bctx.moveTo(half, 0); bctx.lineTo(half, H); bctx.stroke();
+
+        // 雙方同時開火彈道（同時跨越左右場景）
+        if (isFiring) {
+          drawWeaponProjectile(bctx, forecast.weaponId, fireProg, 200, atkBaseY - 8, half + 150, defBaseY - 6);
+          if (forecast.counterWeaponId) {
+            drawWeaponProjectile(bctx, forecast.counterWeaponId, fireProg, half + 140, defBaseY - 8, 170, atkBaseY - 6);
+          }
+        }
+
+        // 同步命中爆炸與傷害數字
+        if (isImpact) {
+          const drawExplosion = (cx, cy, dmg) => {
+            if (dmg <= 0) return;
+            if (impactProg < 0.72) {
+              const r = 18 + Math.sin(impactProg / 0.72 * Math.PI) * 42;
+              bctx.save();
+              bctx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+              bctx.beginPath(); bctx.arc(cx, cy, r, 0, Math.PI * 2); bctx.fill();
+              bctx.fillStyle = 'rgba(254, 240, 138, 0.92)';
+              bctx.beginPath(); bctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2); bctx.fill();
+              bctx.restore();
+            }
+            bctx.save();
+            bctx.font = '900 30px system-ui';
+            bctx.textAlign = 'center';
+            const fy = cy - 34 - impactProg * 24;
+            bctx.lineWidth = 5;
+            bctx.strokeStyle = '#0f172a';
+            bctx.strokeText(`-${dmg}`, cx, fy);
+            bctx.fillStyle = '#fef08a';
+            bctx.fillText(`-${dmg}`, cx, fy);
+            bctx.restore();
+          };
+          drawExplosion(half + 165, defBaseY - 8, forecast.atkDamage);
+          drawExplosion(175, atkBaseY - 8, forecast.defDamage);
+        }
+
+        if (p >= 1) {
+          finish();
+          return;
+        }
+        rafId = requestAnimationFrame(drawFrame);
+      };
+
+      rafId = requestAnimationFrame(drawFrame);
+    });
+  }
+
+  /* =========================================================
+   * 11. 戰鬥執行、佔領、收納與回合推進
+   * ========================================================= */
+  async function executeCombat(atk, def, weaponId) {
+    const forecast = computeCombatForecast(atk, def, weaponId);
+    await playBattleAnimation(atk, def, forecast);
+
+    // 消耗彈藥（同時結算）
+    if (atk.ammo[weaponId] > 0) atk.ammo[weaponId]--;
+    if (forecast.counterWeaponId && def.ammo[forecast.counterWeaponId] > 0) {
+      def.ammo[forecast.counterWeaponId]--;
+    }
+
+    const atkName = `${FACTION_META[atk.factionId].name}${UNIT_CATALOG[atk.catalogId].name}`;
+    const defName = `${FACTION_META[def.factionId].name}${UNIT_CATALOG[def.catalogId].name}`;
+
+    // 同時扣除雙方機數
+    def.hp = Math.max(0, def.hp - forecast.atkDamage);
+    atk.hp = Math.max(0, atk.hp - forecast.defDamage);
+    atk.hasActed = true;
+
+    let msg = `⚔️ ${atkName} 使用【${WEAPON_TABLE[weaponId].name}】攻擊 ${defName}，造成 ${forecast.atkDamage} 擊破`;
+    if (forecast.counterWeaponId) {
+      msg += `（遭反擊損 ${forecast.defDamage} 機）`;
+    }
+    addLog(msg + '。');
+
+    const atkSurvived = atk.hp > 0;
+    const defSurvived = def.hp > 0;
+
+    if (!defSurvived) {
+      addLog(`💥 ${defName} 全滅！`);
+      removeUnit(def.uid);
+    }
+    if (!atkSurvived) {
+      addLog(`💥 ${atkName} 遭反擊全滅！`);
+      removeUnit(atk.uid);
+    }
+
+    updateHUD();
+    updateInspector();
+
+    // 經驗與升級結算（升級視窗需手動關閉）
+    if (atkSurvived && forecast.atkDamage > 0) {
+      await awardExpAndCheckLevelUp(atk, forecast.atkDamage + (defSurvived ? 0 : 4));
+    }
+    if (defSurvived && forecast.defDamage > 0) {
+      await awardExpAndCheckLevelUp(def, forecast.defDamage + (atkSurvived ? 0 : 4));
+    }
+
+    if (atk.factionId === state.activeFactionId && !(ui.redIsAI && state.activeFactionId === 'RED')) {
+      afterUnitStandby();
+    } else {
+      updateHUD();
+      updateInspector();
+    }
+  }
+
+  function executeCapture(unit) {
+    const cell = state.map[cellKey(unit.col, unit.row)];
+    const t = TERRAIN_TABLE[cell.terrainId];
+    cell.captureHp = Math.max(0, cell.captureHp - unit.hp);
+    unit.hasActed = true;
+
+    if (cell.captureHp <= 0) {
+      sound.sfx('capture');
+      const oldOwner = cell.ownerId;
+      cell.ownerId = unit.factionId;
+      cell.captureHp = t.captureHp;
+
+      // 依據大戰略規則：據點遭佔領時，內部原收納部隊全數消滅
+      if (cell.garrisonIds.length > 0) {
+        const lostCount = cell.garrisonIds.length;
+        for (const gid of [...cell.garrisonIds]) removeUnit(gid);
+        addLog(`🔥 據點陷落！內部 ${lostCount} 支駐留部隊隨之消滅！`);
+      }
+
+      recalcIndustrialPower('BLUE');
+      recalcIndustrialPower('RED');
+      addLog(`🚩 ${FACTION_META[unit.factionId].name}成功佔領【${t.name}】(${cell.col},${cell.row})！`);
+
+      if (t.id === 'capital' && oldOwner && oldOwner !== unit.factionId) {
+        declareVictory(unit.factionId, `成功佔領 ${FACTION_META[oldOwner].name} 首都！`);
+        return;
+      }
+    } else {
+      sound.sfx('confirm');
+      addLog(`🚩 ${FACTION_META[unit.factionId].name}步兵進攻【${t.name}】，剩餘耐久 ${cell.captureHp}/${t.captureHp}。`);
+    }
+
+    if (!(ui.redIsAI && state.activeFactionId === 'RED')) {
+      afterUnitStandby();
+    } else {
+      updateHUD();
+      updateInspector();
+    }
+  }
+
+  function executeGarrison(unit) {
+    if (!canGarrisonHere(unit)) return;
+    const cell = state.map[cellKey(unit.col, unit.row)];
+    unit.isGarrisoned = true;
+    unit.hasActed = true;
+    if (!cell.garrisonIds.includes(unit.uid)) {
+      cell.garrisonIds.push(unit.uid);
+    }
+    sound.sfx('confirm');
+    addLog(`🏠 ${FACTION_META[unit.factionId].name}${UNIT_CATALOG[unit.catalogId].name} 已收納進【${TERRAIN_TABLE[cell.terrainId].name}】。`);
+    if (!(ui.redIsAI && state.activeFactionId === 'RED')) {
+      afterUnitStandby();
+    } else {
+      updateHUD();
+      updateInspector();
+    }
+  }
+
+  function declareVictory(winnerFactionId, reason) {
+    state.winner = winnerFactionId;
+    sound.sfx('victory');
+    const fac = FACTION_META[winnerFactionId];
+    const box = document.getElementById('bannerBox');
+    box.style.background = fac.main;
+    document.getElementById('bannerTitle').textContent = `🏆 ${fac.icon} ${fac.name} 勝利！`;
+    document.getElementById('bannerSub').textContent = reason;
+    document.getElementById('btnBannerAction').classList.remove('hidden');
+    document.getElementById('bannerOverlay').classList.remove('hidden');
+    updateHUD();
+  }
+
+  function showTurnBanner(factionId, turn) {
+    const fac = FACTION_META[factionId];
+    const box = document.getElementById('bannerBox');
+    box.style.background = fac.main;
+    document.getElementById('bannerTitle').textContent = `${fac.icon} ${fac.name} 回合`;
+    document.getElementById('bannerSub').textContent = `第 ${turn} / ${state.maxTurns} 回合`;
+    document.getElementById('btnBannerAction').classList.add('hidden');
+    const overlay = document.getElementById('bannerOverlay');
+    overlay.classList.remove('hidden');
+    setTimeout(() => {
+      if (!state.winner) overlay.classList.add('hidden');
+    }, 950);
+  }
+
+  function beginFactionTurn(factionId) {
+    state.activeFactionId = factionId;
+    ui.endTurnPromptedTurn = null;
+    clearSelectionMode();
+
+    const fac = state.factions[factionId];
+    // 1. 資源收入與重算不累積燃料池、工業力
+    let fundsGain = 0;
+    let fuelPool = 0;
+    let indPower = 0;
+    for (const cell of Object.values(state.map)) {
+      if (cell.ownerId === factionId) {
+        const t = TERRAIN_TABLE[cell.terrainId];
+        fundsGain += t.incomeFunds;
+        fuelPool += t.incomeFuel;
+        indPower += t.industrialBonus;
+      }
+    }
+    fac.funds += fundsGain;
+    fac.fuelReserve = fuelPool;
+    fac.industrialPower = indPower;
+
+    // 2. 重置行動狀態、高空滯空油耗檢查與據點自動補給／補充修理
+    let repairedCount = 0;
+    let refueledCount = 0;
+    for (const u of [...getFactionUnits(factionId)]) {
+      u.hasMoved = false;
+      u.hasActed = false;
+      const cat = UNIT_CATALOG[u.catalogId];
+      const lo = getLoadout(u);
+
+      if (u.isGarrisoned) {
+        const cell = state.map[cellKey(u.col, u.row)];
+        const t = TERRAIN_TABLE[cell.terrainId];
+        // 彈藥自動補滿
+        for (const wid of lo.weapons) u.ammo[wid] = WEAPON_TABLE[wid].maxAmmo;
+
+        // 燃料補給（先扣不累積燃料池，不足改扣高額資金）
+        const needFuel = lo.maxFuel - u.fuel;
+        if (needFuel > 0) {
+          if (fac.fuelReserve >= needFuel) {
+            fac.fuelReserve -= needFuel;
+            u.fuel = lo.maxFuel;
+            refueledCount++;
+          } else {
+            const fromPool = fac.fuelReserve;
+            const remain = needFuel - fromPool;
+            const extraCost = remain * 10;
+            if (fac.funds >= extraCost) {
+              fac.fuelReserve = 0;
+              fac.funds -= extraCost;
+              u.fuel = lo.maxFuel;
+              refueledCount++;
+            } else if (fromPool > 0) {
+              fac.fuelReserve = 0;
+              u.fuel += fromPool;
+              refueledCount++;
+            }
+          }
+        }
+
+        // 生產據點進行機數補充修理（保留練度等級）
+        if (t.canProduce && u.hp < cat.maxHp) {
+          const missing = cat.maxHp - u.hp;
+          const repairCost = Math.round((cat.cost / cat.maxHp) * missing);
+          if (fac.funds >= repairCost) {
+            fac.funds -= repairCost;
+            u.hp = cat.maxHp;
+            repairedCount++;
+          }
+        }
+      } else if (cat.altitude === 'HIGH_AIR' && lo.minFuel > 0) {
+        // 高空單位滯空每回合自動消耗最低油耗，歸 0 墜毀
+        u.fuel = Math.max(0, u.fuel - lo.minFuel);
+        if (u.fuel <= 0) {
+          addLog(`✈️💥 ${FACTION_META[factionId].name}${cat.name} 燃料耗盡墜毀！`);
+          removeUnit(u.uid);
+        }
+      }
+    }
+
+    sound.sfx('turn');
+    addLog(`━━ 第 ${state.turn} 回合：${FACTION_META[factionId].name}行動（資金+${fundsGain}、燃料池=${fac.fuelReserve}${refueledCount ? `、整補${refueledCount}隊` : ''}${repairedCount ? `、補充${repairedCount}隊` : ''}）━━`);
+    showTurnBanner(factionId, state.turn);
+    updateHUD();
+    updateInspector();
+
+    if (factionId === 'RED' && ui.redIsAI && !state.winner) {
+      setTimeout(() => runRedAI(), 650);
+    }
+  }
+
+  function endCurrentTurn() {
+    if (ui.isAnimating || ui.isAiThinking || state.winner) return;
+    sound.sfx('click');
+    clearSelectionMode();
+
+    if (state.activeFactionId === 'BLUE') {
+      beginFactionTurn('RED');
+    } else {
+      state.turn++;
+      if (state.turn > state.maxTurns) {
+        declareVictory('RED', `已超過最大 ${state.maxTurns} 回合限制，藍軍作戰失敗！`);
+        return;
+      }
+      beginFactionTurn('BLUE');
+    }
+  }
+
+  /* =========================================================
+   * 12. 自動跳轉下一單位 & 全軍待機提示
+   * ========================================================= */
+  function afterUnitStandby() {
+    clearSelectionMode();
+    updateHUD();
+
+    const remaining = getActionableUnits(state.activeFactionId);
+    if (remaining.length > 0) {
+      focusUnit(remaining[0], false);
+    } else {
+      ui.selectedUnitId = null;
+      updateInspector();
+      const turnTag = `${state.turn}_${state.activeFactionId}`;
+      if (ui.endTurnPromptedTurn !== turnTag && !(ui.redIsAI && state.activeFactionId === 'RED') && !state.winner) {
+        ui.endTurnPromptedTurn = turnTag;
+        addEndTurnPromptLog();
+      }
+    }
+  }
+
+  function addLog(text) {
+    const box = document.getElementById('logBox');
+    const div = document.createElement('div');
+    div.className = 'log-entry';
+    div.textContent = text;
+    box.prepend(div);
+    while (box.children.length > 28) box.removeChild(box.lastChild);
+  }
+
+  function addEndTurnPromptLog() {
+    const box = document.getElementById('logBox');
+    const div = document.createElement('div');
+    div.className = 'log-entry end-turn-prompt';
+    div.innerHTML = `<span>✅ 我方全軍（含駐留單位）皆已待機！</span>`;
+    const btn = document.createElement('button');
+    btn.className = 'aw-btn';
+    btn.style.cssText = 'background:#fb923c;color:#0f172a;padding:3px 9px;font-size:12px;';
+    btn.textContent = '⏭️ 結束回合';
+    btn.onclick = () => endCurrentTurn();
+    div.appendChild(btn);
+    box.prepend(div);
+  }
+
+  /* =========================================================
+   * 13. 紅軍電腦 AI（支援生產、出擊、佔領、補給、換裝與戰鬥）
+   * ========================================================= */
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  async function runRedAI() {
+    if (ui.isAiThinking || state.winner || state.activeFactionId !== 'RED') return;
+    ui.isAiThinking = true;
+    setAnimLock(true, '🤖 紅軍司令部思考中...');
+    updateHUD();
+
+    try {
+      await sleep(380);
+      const redFac = state.factions.RED;
+
+      // 1. 生產決策（首都 / 解鎖之空軍基地）
+      for (const cell of Object.values(state.map)) {
+        if (state.winner) break;
+        const check = canBaseProduceNow(cell, 'RED');
+        if (!check.ok) continue;
+        const t = TERRAIN_TABLE[cell.terrainId];
+        if (t.id === 'air_base' && redFac.funds >= 3000) {
+          const blueAir = getFactionUnits('BLUE').some(u => UNIT_CATALOG[u.catalogId].altitude === 'HIGH_AIR');
+          const loId = blueAir ? 'air_sup' : 'cas';
+          redFac.funds -= 3000;
+          const u = createUnit('fighter_atk', 'RED', cell.col, cell.row, true, loId);
+          u.hasActed = true;
+          sound.sfx('produce');
+          addLog(`🤖 紅軍於空軍基地生產【戰鬥攻擊機】(${loId === 'air_sup' ? '制空' : '密接'})。`);
+          updateHUD();
+          await sleep(220);
+        } else if (t.id === 'capital') {
+          const redUnits = getFactionUnits('RED');
+          const infCount = redUnits.filter(u => u.catalogId === 'infantry').length;
+          const blueAir = getFactionUnits('BLUE').some(u => UNIT_CATALOG[u.catalogId].altitude === 'HIGH_AIR');
+          let pickId = null;
+          if (infCount < 2 && redFac.funds >= 400) pickId = 'infantry';
+          else if (blueAir && redFac.funds >= 1500 && !redUnits.some(u => u.catalogId === 'sam')) pickId = 'sam';
+          else if (redFac.funds >= 2000) pickId = 'mbt';
+          else if (redFac.funds >= 1600) pickId = 'spg';
+          else if (redFac.funds >= 400 && infCount < 3) pickId = 'infantry';
+
+          if (pickId) {
+            const cat = UNIT_CATALOG[pickId];
+            redFac.funds -= cat.cost;
+            const u = createUnit(pickId, 'RED', cell.col, cell.row, true);
+            u.hasActed = true;
+            sound.sfx('produce');
+            addLog(`🤖 紅軍於首都生產【${cat.name}】。`);
+            updateHUD();
+            await sleep(220);
+          }
+        }
+      }
+
+      // 2. 依序操作未行動之紅軍部隊（含基地駐留待出擊單位）
+      const aiUnits = getActionableUnits('RED');
+      for (const u of aiUnits) {
+        if (state.winner || !state.units[u.uid] || u.hasActed) continue;
+        const cat = UNIT_CATALOG[u.catalogId];
+        const lo = getLoadout(u);
+
+        // 駐留戰機若殘血不急著出擊；滿血則依敵情自動換裝
+        if (u.isGarrisoned) {
+          if (u.hp <= 5) { u.hasActed = true; continue; }
+          if (cat.loadouts.length > 1) {
+            const enemyAir = getFactionUnits('BLUE').some(b => !b.isGarrisoned && UNIT_CATALOG[b.catalogId].altitude === 'HIGH_AIR');
+            const targetLo = enemyAir ? 'air_sup' : 'cas';
+            if (u.loadoutId !== targetLo) {
+              u.loadoutId = targetLo;
+              const nlo = getLoadout(u);
+              u.ammo = {};
+              for (const wid of nlo.weapons) u.ammo[wid] = WEAPON_TABLE[wid].maxAmmo;
+              u.fuel = Math.min(u.fuel, nlo.maxFuel);
+            }
+          }
+        }
+
+        // 若為自走砲且原地即可開火，直接先開火！
+        if (!u.isGarrisoned && lo.weapons.some(wid => WEAPON_TABLE[wid].tags.includes('NO_MOVE_FIRE'))) {
+          const tgs = getAttackableTargets(u, false);
+          if (tgs.size > 0) {
+            const [bestDefId, bestWid] = [...tgs.entries()][0];
+            await executeCombat(u, state.units[bestDefId], bestWid);
+            await sleep(180);
+            continue;
+          }
+        }
+
+        // 計算可移動格並評分
+        const reachable = computeReachable(u);
+        const blueCap = state.factions.BLUE.capital;
+        const enemies = getFactionUnits('BLUE').filter(e => !e.isGarrisoned);
+        let bestChoice = null;
+        let bestScore = -1e9;
+
+        const candidates = [];
+        if (!u.isGarrisoned) {
+          candidates.push({ col: u.col, row: u.row, cost: 0, path: [{ col: u.col, row: u.row }] });
+        }
+        for (const [k, info] of reachable.entries()) {
+          const [c, r] = k.split(',').map(Number);
+          candidates.push({ col: c, row: r, cost: info.cost, path: info.path });
+        }
+
+        for (const cand of candidates) {
+          const cell = state.map[cellKey(cand.col, cand.row)];
+          const t = TERRAIN_TABLE[cell.terrainId];
+          let score = 0;
+
+          // 殘血或低油回自家據點整補
+          if (u.hp <= 4 || u.fuel <= Math.max(12, lo.minFuel * 3)) {
+            if (cell.ownerId === 'RED' && t.storageCap > 0 && t.allowedStorageAltitudes.includes(cat.altitude) && cell.garrisonIds.length < t.storageCap) {
+              score += 120;
+            }
+          }
+
+          // 步兵優先搶佔附近中立或藍軍據點（工廠／首都優先）
+          if (cat.traits.includes('CAPTURE') && t.isBase && cell.ownerId !== 'RED') {
+            score += t.id === 'capital' ? 500 : (t.id === 'factory' ? 140 : (t.id === 'air_base' ? 120 : 95));
+          }
+
+          // 模擬停在此格可攻擊之最佳目標
+          const origCol = u.col, origRow = u.row, origGar = u.isGarrisoned;
+          u.col = cand.col; u.row = cand.row; u.isGarrisoned = false;
+          const movedFlag = cand.cost > 0 || origGar;
+          const tgs = getAttackableTargets(u, movedFlag);
+          let bestAtk = null;
+          for (const [eid, wid] of tgs.entries()) {
+            const fc = computeCombatForecast(u, state.units[eid], wid);
+            const atkVal = fc.atkDamage * 18 - fc.defDamage * 11 + (fc.atkDamage >= state.units[eid].hp ? 35 : 0);
+            if (!bestAtk || atkVal > bestAtk.val) bestAtk = { eid, wid, val: atkVal };
+          }
+          u.col = origCol; u.row = origRow; u.isGarrisoned = origGar;
+
+          if (bestAtk) score += bestAtk.val;
+
+          // 移動趨近目標（步兵趨近最近未佔據點；戰鬥單位趨近藍軍單位或藍軍首都）
+          if (cat.traits.includes('CAPTURE')) {
+            let minBaseD = 99;
+            for (const c2 of Object.values(state.map)) {
+              if (TERRAIN_TABLE[c2.terrainId].isBase && c2.ownerId !== 'RED') {
+                minBaseD = Math.min(minBaseD, hexDistance(cand, c2));
+              }
+            }
+            score -= minBaseD * 9;
+          } else if (cat.traits.includes('ADJACENT_FUEL')) {
+            // 補給車靠近低油友軍
+            let minNeed = 99;
+            for (const ally of getFactionUnits('RED')) {
+              if (!ally.isGarrisoned && ally.uid !== u.uid && UNIT_CATALOG[ally.catalogId].altitude === 'GROUND') {
+                minNeed = Math.min(minNeed, hexDistance(cand, ally));
+              }
+            }
+            score -= minNeed * 6;
+          } else {
+            let targetDist = hexDistance(cand, blueCap);
+            for (const e of enemies) {
+              if (unitCanAttackCategory(u, UNIT_CATALOG[e.catalogId].category)) {
+                targetDist = Math.min(targetDist, hexDistance(cand, e));
+              }
+            }
+            score -= targetDist * 7;
+            if (cat.altitude === 'GROUND') score += t.defenseBonus * 0.15;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestChoice = { cand, bestAtk };
+          }
+        }
+
+        if (!bestChoice) { u.hasActed = true; continue; }
+
+        // 執行移動
+        if (bestChoice.cand.cost > 0 || u.isGarrisoned) {
+          await animateMoveAlongPath(u, bestChoice.cand.path, bestChoice.cand.cost);
+        }
+
+        const nowCell = state.map[cellKey(u.col, u.row)];
+        const nowT = TERRAIN_TABLE[nowCell.terrainId];
+
+        // 依優先級執行行動：佔領 > 攻擊 > 低血收納 > 補給 > 待機
+        if (cat.traits.includes('CAPTURE') && nowT.isBase && nowCell.ownerId !== 'RED') {
+          executeCapture(u);
+          await sleep(160);
+        } else if (bestChoice.bestAtk && state.units[bestChoice.bestAtk.eid]) {
+          await executeCombat(u, state.units[bestChoice.bestAtk.eid], bestChoice.bestAtk.wid);
+          await sleep(180);
+        } else if ((u.hp <= 4 || u.fuel <= Math.max(12, lo.minFuel * 3)) && canGarrisonHere(u)) {
+          executeGarrison(u);
+          await sleep(120);
+        } else if (hasAdjacentNeedyAlly(u)) {
+          performAdjacentResupply(u);
+          await sleep(220);
+        } else {
+          u.hasActed = true;
+        }
+      }
+    } finally {
+      ui.isAiThinking = false;
+      setAnimLock(false);
+    }
+
+    if (!state.winner && state.activeFactionId === 'RED') {
+      await sleep(320);
+      endCurrentTurn();
+    }
+  }
+
+  /* =========================================================
+   * 14. 互動模式管理、檢視面板與各式彈窗
+   * ========================================================= */
+  function clearSelectionMode() {
+    ui.mode = 'IDLE';
+    ui.reachableMap.clear();
+    ui.attackRangeSet.clear();
+    ui.supplyRangeSet.clear();
+    ui.attackTargets.clear();
+    ui.pendingMove = null;
+    document.getElementById('moveConfirmBar').classList.add('hidden');
+    document.getElementById('moveLegendPill').classList.add('hidden');
+    document.getElementById('layerPicker').classList.add('hidden');
+  }
+
+  function updateHUD() {
+    if (!state) return;
+    const facId = state.activeFactionId;
+    const fac = state.factions[facId];
+    const meta = FACTION_META[facId];
+
+    const badge = document.getElementById('factionBadge');
+    badge.textContent = `${meta.icon} ${meta.name}回合`;
+    badge.style.background = meta.main;
+
+    document.getElementById('turnChip').textContent = `🗓️ 第 ${state.turn} / ${state.maxTurns} 回合`;
+    document.getElementById('fundsChip').textContent = `💰 資金: ${fac.funds.toLocaleString()}`;
+    document.getElementById('fuelChip').textContent = `⛽ 燃料池: ${fac.fuelReserve}`;
+    document.getElementById('indChip').textContent = `🏭 工業力: ${fac.industrialPower}格`;
+    document.getElementById('unitCountChip').textContent = `🎖️ 部隊: ${getFactionUnits(facId).length}/${fac.unitLimit}`;
+
+    const actionableCount = getActionableUnits(facId).length;
+    const isHumanTurn = !(ui.redIsAI && facId === 'RED') && !state.winner;
+
+    const btnNext = document.getElementById('btnNextUnit');
+    const btnEnd = document.getElementById('btnEndTurn');
+    btnNext.disabled = !isHumanTurn || actionableCount === 0;
+    btnEnd.disabled = !isHumanTurn;
+    btnEnd.classList.toggle('pulse-glow', isHumanTurn && actionableCount === 0);
+  }
+
+  function updateInspector() {
+    if (!state) return;
+    // 1. 地形資訊
+    if (ui.selectedCell) {
+      const cell = state.map[cellKey(ui.selectedCell.col, ui.selectedCell.row)];
+      const t = TERRAIN_TABLE[cell.terrainId];
+      document.getElementById('terrainName').textContent = `${t.name} (${cell.col}, ${cell.row})`;
+      const ownerEl = document.getElementById('terrainOwner');
+      if (cell.ownerId) {
+        ownerEl.textContent = `${FACTION_META[cell.ownerId].icon} ${FACTION_META[cell.ownerId].name}`;
+        ownerEl.style.color = FACTION_META[cell.ownerId].main;
+      } else {
+        ownerEl.textContent = t.isBase ? '⚪ 中立據點' : '自然地形';
+        ownerEl.style.color = '#64748b';
+      }
+
+      const stats = [
+        ['🛡️ 地形防禦', `+${t.defenseBonus}`],
+        ['🚩 佔領耐久', t.isBase ? `${cell.captureHp}/${t.captureHp}` : '不可佔領'],
+        ['💰 回合資金', t.incomeFunds ? `+${t.incomeFunds}` : '—'],
+        ['🏭 工業／燃料', (t.industrialBonus || t.incomeFuel) ? `+${t.industrialBonus} / +${t.incomeFuel}` : '—']
+      ];
+      if (t.storageCap > 0) {
+        stats.push(['🏠 駐留部隊', `${cell.garrisonIds.length} / ${t.storageCap}`]);
+        const fac = state.factions[state.activeFactionId];
+        const dist = hexDistance(cell, fac.capital);
+        stats.push(['📡 距首都', `${dist} 格`]);
+      }
+
+      document.getElementById('terrainStats').innerHTML = stats
+        .map(([k, v]) => `<div class="stat-box"><span>${k}</span><span>${v}</span></div>`)
+        .join('');
+
+      const baseArea = document.getElementById('baseActionArea');
+      baseArea.innerHTML = '';
+      if (t.storageCap > 0 && cell.ownerId === state.activeFactionId && !(ui.redIsAI && state.activeFactionId === 'RED') && !state.winner) {
+        const btn = document.createElement('button');
+        btn.className = 'aw-btn';
+        btn.style.cssText = 'width:100%;background:#fde047;color:#0f172a;padding:7px;font-size:13px;';
+        btn.textContent = `🏗️ 開啟【${t.name}】管理（生產／駐留 ${cell.garrisonIds.length}）`;
+        btn.onclick = () => openBaseModal(cell);
+        baseArea.appendChild(btn);
+      }
+    }
+
+    // 2. 部隊資訊與指令
+    const unitNameEl = document.getElementById('unitName');
+    const unitLvEl = document.getElementById('unitLevel');
+    const unitBody = document.getElementById('unitBody');
+    const cmdArea = document.getElementById('cmdArea');
+    cmdArea.innerHTML = '';
+
+    const u = ui.selectedUnitId ? state.units[ui.selectedUnitId] : null;
+    if (!u) {
+      unitNameEl.textContent = '未選擇部隊';
+      unitLvEl.textContent = '';
+      unitBody.innerHTML = '點擊棋盤上的我方部隊下達指令，或點擊我方首都／空軍基地進行生產與整補。';
+      return;
+    }
+
+    const cat = UNIT_CATALOG[u.catalogId];
+    const lo = getLoadout(u);
+    const fac = FACTION_META[u.factionId];
+
+    unitNameEl.textContent = `${fac.icon} ${cat.name}${u.isGarrisoned ? '（駐留）' : ''}`;
+    unitLvEl.innerHTML = `<span class="aw-pill" style="background:#fde047;color:#0f172a;padding:2px 8px;font-size:11px;">★ Lv.${u.level}</span>`;
+
+    const weaponsHtml = lo.weapons.length === 0
+      ? `<div class="weapon-item">⛽ 專用補給車（相鄰 1 格為地上友軍補充燃料）</div>`
+      : lo.weapons.map(wid => {
+          const w = WEAPON_TABLE[wid];
+          const curAmmo = u.ammo[wid] ?? 0;
+          const isEmpty = curAmmo <= 0;
+          const tagsHtml = w.tags.map(tg =>
+            `<span class="tag-pill">${tg === 'MISSILE' ? '🚀飛彈' : '🚫移動後禁用'}</span>`
+          ).join('');
+          const powList = [
+            w.attackPower.AIR !== null ? `空:${w.attackPower.AIR}` : '',
+            w.attackPower.VEHICLE !== null ? `車:${w.attackPower.VEHICLE}` : '',
+            w.attackPower.INFANTRY !== null ? `步:${w.attackPower.INFANTRY}` : ''
+          ].filter(Boolean).join(' / ');
+          return `
+            <div class="weapon-item ${isEmpty ? 'depleted' : ''}">
+              <div class="weapon-head">
+                <span class="weapon-dim">${w.name}${tagsHtml}</span>
+                <span class="${isEmpty ? 'ammo-empty' : ''}">彈藥 ${curAmmo}/${w.maxAmmo}</span>
+              </div>
+              <div class="weapon-dim">射程 ${w.minRange}~${w.maxRange}格 ｜ 火力 ${powList}</div>
+            </div>
+          `;
+        }).join('');
+
+    unitBody.innerHTML = `
+      <div class="stat-grid">
+        <div class="stat-box"><span>❤️ 機數</span><span>${u.hp} / ${cat.maxHp}</span></div>
+        <div class="stat-box"><span>⛽ 燃料</span><span>${u.fuel} / ${lo.maxFuel}</span></div>
+        <div class="stat-box"><span>🏃 移動力</span><span>${lo.moveRange}格 (${cat.altitude === 'HIGH_AIR' ? '高空' : '地上'})</span></div>
+        <div class="stat-box"><span>🛡️ 地/空防</span><span>${cat.defenseByAltitude.GROUND} / ${cat.defenseByAltitude.HIGH_AIR}</span></div>
+        <div class="stat-box"><span>📦 配置</span><span>${lo.name}</span></div>
+        <div class="stat-box"><span>📌 狀態</span><span>${u.hasActed ? '已待機' : (u.hasMoved ? '已移動' : '可行動')}</span></div>
+      </div>
+      ${weaponsHtml}
+    `;
+
+    // 僅限目前回合我方未待機單位顯示指令按鈕
+    const isHumanOwn = u.factionId === state.activeFactionId && !(ui.redIsAI && state.activeFactionId === 'RED') && !state.winner;
+    if (!isHumanOwn || u.hasActed) return;
+
+    const addCmd = (label, bg, onClick, disabled = false) => {
+      const btn = document.createElement('button');
+      btn.className = 'aw-btn';
+      btn.style.background = bg;
+      btn.style.color = '#0f172a';
+      btn.textContent = label;
+      btn.disabled = disabled;
+      btn.onclick = onClick;
+      cmdArea.appendChild(btn);
+    };
+
+    // 移動 / 出擊移動（本回合確認移動後即不可再移動）
+    addCmd(
+      u.isGarrisoned ? '🚀 出擊移動' : (u.hasMoved ? '🏃 已移動' : '🏃 移動'),
+      '#7dd3fc',
+      () => enterMoveMode(u),
+      u.hasMoved
+    );
+
+    // 攻擊（駐留中不能直接開火，並依是否已移動過濾移動後禁用之武裝）
+    const targets = getAttackableTargets(u, u.hasMoved);
+    if (!u.isGarrisoned) {
+      addCmd(`⚔️ 攻擊 (${targets.size})`, '#fda4af', () => enterAttackMode(u, targets), targets.size === 0);
+    }
+
+    // 佔領（步兵位於中立／敵方據點）
+    const curCell = state.map[cellKey(u.col, u.row)];
+    const curT = TERRAIN_TABLE[curCell.terrainId];
+    if (!u.isGarrisoned && cat.traits.includes('CAPTURE') && curT.isBase && curCell.ownerId !== u.factionId) {
+      addCmd('🚩 佔領據點', '#fde047', () => executeCapture(u));
+    }
+
+    // 補給車相鄰補給
+    if (!u.isGarrisoned && hasAdjacentNeedyAlly(u)) {
+      addCmd('⛽ 補給友軍', '#6ee7b7', () => performAdjacentResupply(u));
+    }
+
+    // 收納進建築
+    if (canGarrisonHere(u)) {
+      addCmd('🏠 收納進建築', '#a7f3d0', () => executeGarrison(u));
+    }
+
+    // 駐留中可換裝（移動前無限次切換）
+    if (u.isGarrisoned && cat.loadouts.length > 1) {
+      const otherLo = cat.loadouts.find(l => l.id !== u.loadoutId);
+      addCmd(`🔧 換裝:${otherLo.name}`, '#ddd6fe', () => {
+        u.loadoutId = otherLo.id;
+        u.ammo = {};
+        for (const wid of otherLo.weapons) u.ammo[wid] = WEAPON_TABLE[wid].maxAmmo;
+        u.fuel = Math.min(u.fuel, otherLo.maxFuel);
+        sound.sfx('confirm');
+        addLog(`🔧 ${fac.name}${cat.name} 已換裝為【${otherLo.name}】（彈藥補滿，燃料上限 ${otherLo.maxFuel}）。`);
+        updateInspector();
+      });
+    }
+
+    // 待機
+    addCmd(u.isGarrisoned ? '⏸️ 留守待機' : '⏸️ 待機', '#e2e8f0', () => {
+      u.hasActed = true;
+      sound.sfx('standby');
+      afterUnitStandby();
+    });
+  }
+
+  function enterMoveMode(unit) {
+    if (!unit || unit.hasMoved) return;
+    sound.sfx('click');
+    clearSelectionMode();
+    ui.mode = 'MOVE';
+    ui.reachableMap = computeReachable(unit);
+    const overlays = computeMoveOverlays(unit, ui.reachableMap);
+    ui.attackRangeSet = overlays.attackRangeSet;
+    ui.supplyRangeSet = overlays.supplyRangeSet;
+
+    const legend = document.getElementById('moveLegendPill');
+    legend.classList.remove('hidden');
+    document.getElementById('moveLegendAtk').classList.toggle('hidden', ui.attackRangeSet.size === 0);
+    document.getElementById('moveLegendSupply').classList.toggle('hidden', ui.supplyRangeSet.size === 0);
+    document.getElementById('moveLegendNote').classList.toggle('hidden', !overlays.onlyNoMoveFire);
+  }
+
+  function enterAttackMode(unit, targetsMap) {
+    sound.sfx('click');
+    clearSelectionMode();
+    ui.mode = 'ATTACK';
+    ui.attackTargets = targetsMap;
+  }
+
+  function positionMoveConfirmBar() {
+    const bar = document.getElementById('moveConfirmBar');
+    if (!ui.pendingMove) {
+      bar.classList.add('hidden');
+      return;
+    }
+    const wrap = document.getElementById('canvasWrap');
+    const p = hexToPixel(ui.pendingMove.col, ui.pendingMove.row);
+    const sp = worldToScreen(p.x, p.y);
+    bar.classList.remove('hidden');
+    const bw = bar.offsetWidth || 280;
+    const bh = bar.offsetHeight || 44;
+    const left = Math.max(10, Math.min(wrap.clientWidth - bw - 10, sp.x - bw / 2));
+    const top = Math.max(54, Math.min(wrap.clientHeight - bh - 10, sp.y - HEX_SIZE * ui.zoom - bh - 10));
+    bar.style.left = `${left}px`;
+    bar.style.top = `${top}px`;
+  }
+
+  /* ---- 基地管理彈窗（駐留出擊／換裝／生產） ---- */
+  function openBaseModal(cell) {
+    sound.sfx('click');
+    const t = TERRAIN_TABLE[cell.terrainId];
+    const facId = state.activeFactionId;
+    const fac = state.factions[facId];
+    document.getElementById('baseModalTitle').textContent = `🏗️ ${t.name} (${cell.col}, ${cell.row}) 管理`;
+
+    const body = document.getElementById('baseModalBody');
+    body.innerHTML = '';
+
+    // 區塊 1：駐留部隊列表
+    const sec1 = document.createElement('div');
+    sec1.innerHTML = `<div style="font-weight:900;font-size:14px;margin-bottom:6px;">📦 駐留中部隊 (${cell.garrisonIds.length}/${t.storageCap})</div>`;
+    if (cell.garrisonIds.length === 0) {
+      sec1.innerHTML += `<div style="font-size:12px;color:#64748b;margin-bottom:10px;">目前無駐留部隊。</div>`;
+    } else {
+      for (const uid of cell.garrisonIds) {
+        const u = state.units[uid];
+        if (!u) continue;
+        const cat = UNIT_CATALOG[u.catalogId];
+        const lo = getLoadout(u);
+        const row = document.createElement('div');
+        row.className = 'base-row';
+        row.innerHTML = `
+          <div>
+            <div style="font-weight:900;font-size:13px;">${cat.name} <span style="color:#b45309;">Lv.${u.level}</span>（${lo.name}）</div>
+            <div style="font-size:11px;color:#475569;font-weight:700;">機數 ${u.hp}/10 ｜ 燃料 ${u.fuel}/${lo.maxFuel} ｜ ${u.hasActed ? '已待機' : '可出擊'}</div>
+          </div>
+        `;
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:6px;';
+        if (!u.hasActed && cat.loadouts.length > 1) {
+          const otherLo = cat.loadouts.find(l => l.id !== u.loadoutId);
+          const swapBtn = document.createElement('button');
+          swapBtn.className = 'aw-btn';
+          swapBtn.style.cssText = 'background:#ddd6fe;padding:4px 8px;font-size:12px;';
+          swapBtn.textContent = `🔧 ${otherLo.name}`;
+          swapBtn.onclick = () => {
+            u.loadoutId = otherLo.id;
+            u.ammo = {};
+            for (const wid of otherLo.weapons) u.ammo[wid] = WEAPON_TABLE[wid].maxAmmo;
+            u.fuel = Math.min(u.fuel, otherLo.maxFuel);
+            sound.sfx('confirm');
+            openBaseModal(cell);
+            updateInspector();
+          };
+          actions.appendChild(swapBtn);
+        }
+        const outBtn = document.createElement('button');
+        outBtn.className = 'aw-btn';
+        outBtn.style.cssText = 'background:#7dd3fc;padding:4px 10px;font-size:12px;';
+        outBtn.textContent = '🚀 選擇出擊';
+        outBtn.disabled = u.hasActed;
+        outBtn.onclick = () => {
+          document.getElementById('baseModal').classList.add('hidden');
+          ui.selectedCell = { col: cell.col, row: cell.row };
+          ui.selectedUnitId = u.uid;
+          updateInspector();
+          enterMoveMode(u);
+        };
+        actions.appendChild(outBtn);
+        row.appendChild(actions);
+        sec1.appendChild(row);
+      }
+    }
+    body.appendChild(sec1);
+
+    // 區塊 2：生產新部隊
+    if (t.canProduce) {
+      const check = canBaseProduceNow(cell, facId);
+      const sec2 = document.createElement('div');
+      sec2.style.marginTop = '12px';
+      sec2.innerHTML = `<div style="font-weight:900;font-size:14px;margin-bottom:6px;">🏭 生產新部隊（資金: 💰 ${fac.funds.toLocaleString()}）</div>`;
+      if (!check.ok) {
+        sec2.innerHTML += `<div style="background:#fee2e2;border:2px solid #dc2626;border-radius:10px;padding:8px;font-size:12px;font-weight:800;color:#991b1b;">⚠️ 無法生產：${check.reason}</div>`;
+      } else {
+        const list = Object.values(UNIT_CATALOG).filter(cat => t.allowedStorageAltitudes.includes(cat.altitude));
+        for (const cat of list) {
+          for (const lo of cat.loadouts) {
+            const row = document.createElement('div');
+            row.className = 'base-row';
+            row.innerHTML = `
+              <div>
+                <div style="font-weight:900;font-size:13px;">${cat.name}${cat.loadouts.length > 1 ? `【${lo.name}】` : ''}</div>
+                <div style="font-size:11px;color:#475569;font-weight:700;">移動 ${lo.moveRange} ｜ 燃料 ${lo.maxFuel} ｜ 費用 💰 ${cat.cost.toLocaleString()}</div>
+              </div>
+            `;
+            const pBtn = document.createElement('button');
+            pBtn.className = 'aw-btn';
+            pBtn.style.cssText = 'background:#34d399;padding:5px 12px;font-size:12px;';
+            pBtn.textContent = '➕ 生產';
+            pBtn.disabled = fac.funds < cat.cost;
+            pBtn.onclick = () => {
+              fac.funds -= cat.cost;
+              const nu = createUnit(cat.id, facId, cell.col, cell.row, true, lo.id);
+              nu.hasActed = true; // 剛生產部隊下回合始可行動
+              sound.sfx('produce');
+              addLog(`🏭 ${FACTION_META[facId].name}於【${t.name}】生產了 ${cat.name}（下回合可出擊）。`);
+              updateHUD();
+              updateInspector();
+              openBaseModal(cell);
+            };
+            row.appendChild(pBtn);
+            sec2.appendChild(row);
+          }
+        }
+      }
+      body.appendChild(sec2);
+    }
+
+    document.getElementById('baseModal').classList.remove('hidden');
+  }
+
+  /* ---- 戰果預測彈窗 ---- */
+  function openCombatModal(atk, def, weaponId) {
+    sound.sfx('click');
+    ui.pendingCombat = { atkId: atk.uid, defId: def.uid, weaponId };
+    const f = computeCombatForecast(atk, def, weaponId);
+    const atkCat = UNIT_CATALOG[atk.catalogId];
+    const defCat = UNIT_CATALOG[def.catalogId];
+    const atkFac = FACTION_META[atk.factionId];
+    const defFac = FACTION_META[def.factionId];
+    const lo = getLoadout(atk);
+
+    // 依移動狀態過濾所有可用於此目標的武裝，供玩家切換
+    const availWeapons = lo.weapons.filter(wid => {
+      const w = WEAPON_TABLE[wid];
+      return (atk.ammo[wid] || 0) > 0 &&
+        f.dist >= w.minRange &&
+        f.dist <= w.maxRange &&
+        w.attackPower[defCat.category] !== null &&
+        !(atk.hasMoved && w.tags.includes('NO_MOVE_FIRE'));
+    });
+
+    const body = document.getElementById('combatModalBody');
+    body.innerHTML = `
+      <div class="combat-vs">
+        <div class="combat-side" style="background:${atkFac.soft};">
+          <div style="font-weight:900;color:${atkFac.main};">${atkFac.icon} ${atkCat.name} (Lv.${atk.level})</div>
+          <div style="font-size:12px;font-weight:700;margin:4px 0;">使用：${WEAPON_TABLE[weaponId].name}</div>
+          <div style="font-size:13px;font-weight:900;">機數 ${atk.hp} ➔ <span style="color:#dc2626;">${Math.max(0, atk.hp - f.defDamage)}</span></div>
+          <div style="font-size:11px;color:#475569;margin-top:4px;">有效攻 ${f.atkDetail.effAtk} ｜ 友軍支援 +${f.atkDetail.supportCount * 10}%</div>
+        </div>
+        <div class="combat-side" style="background:${defFac.soft};">
+          <div style="font-weight:900;color:${defFac.main};">${defFac.icon} ${defCat.name} (Lv.${def.level})</div>
+          <div style="font-size:12px;font-weight:700;margin:4px 0;">反擊：${f.counterWeaponId ? WEAPON_TABLE[f.counterWeaponId].name : '無法反擊'}</div>
+          <div style="font-size:13px;font-weight:900;">機數 ${def.hp} ➔ <span style="color:#dc2626;">${Math.max(0, def.hp - f.atkDamage)}</span></div>
+          <div style="font-size:11px;color:#475569;margin-top:4px;">有效防 ${f.atkDetail.effDef}（地形+${f.atkDetail.terrainDef}${f.atkDetail.missileDef ? `、反彈+${f.atkDetail.missileDef}` : ''}）</div>
+        </div>
+      </div>
+      <div id="weaponSwitchArea" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;font-weight:800;"></div>
+    `;
+
+    if (availWeapons.length > 1) {
+      const sw = document.getElementById('weaponSwitchArea');
+      sw.innerHTML = '<span>切換武裝：</span>';
+      for (const wid of availWeapons) {
+        const b = document.createElement('button');
+        b.className = 'aw-btn';
+        b.style.cssText = `padding:4px 10px;font-size:12px;background:${wid === weaponId ? '#fde047' : '#e2e8f0'};`;
+        b.textContent = `${WEAPON_TABLE[wid].name} (${atk.ammo[wid]})`;
+        b.onclick = () => openCombatModal(atk, def, wid);
+        sw.appendChild(b);
+      }
+    }
+
+    document.getElementById('combatModal').classList.remove('hidden');
+  }
+
+  /* ---- 收納 / 佔領確認彈窗 ---- */
+  function openGarrisonPrompt(unit) {
+    const cell = state.map[cellKey(unit.col, unit.row)];
+    const t = TERRAIN_TABLE[cell.terrainId];
+    document.getElementById('gpTitle').textContent = `🏠 已抵達我方【${t.name}】`;
+    document.getElementById('gpDesc').textContent =
+      `目前周圍無可攻擊目標，是否將【${UNIT_CATALOG[unit.catalogId].name}】收納進建築內，以於下回合自動補給／修理？`;
+    const modal = document.getElementById('garrisonPromptModal');
     modal.classList.remove('hidden');
 
-    let finished = false;
-    let rafId = null;
-    const startTime = performance.now();
-    let sfxFlags = { atkFire: false, defHit: false, defFire: false, atkHit: false };
-    const totalDuration = counterW ? 4200 : 2750;
-
-    const cleanup = () => {
-      if (finished) return;
-      finished = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      callout.classList.add('hidden');
+    document.getElementById('btnGpGarrison').onclick = () => {
       modal.classList.add('hidden');
-      resolve();
+      executeGarrison(unit);
     };
-    skipBtn.onclick = cleanup;
+    document.getElementById('btnGpStandby').onclick = () => {
+      modal.classList.add('hidden');
+      unit.hasActed = true;
+      sound.sfx('standby');
+      afterUnitStandby();
+    };
+  }
 
-    const drawSideBg = (x0, w, isAir, terrainId) => {
-      // 天空
-      const grad = bCtx.createLinearGradient(0, 0, 0, 290);
-      grad.addColorStop(0, isAir ? '#38bdf8' : '#7dd3fc');
-      grad.addColorStop(1, isAir ? '#e0f2fe' : '#fef9c3');
-      bCtx.fillStyle = grad;
-      bCtx.fillRect(x0, 0, w, 290);
+  function openCapturePrompt(unit) {
+    const cell = state.map[cellKey(unit.col, unit.row)];
+    const t = TERRAIN_TABLE[cell.terrainId];
+    const remain = Math.max(0, cell.captureHp - unit.hp);
+    const canAtk = getAttackableTargets(unit, true).size > 0;
 
-      // 蓬鬆白雲
-      bCtx.fillStyle = 'rgba(255,255,255,0.85)';
-      for (let i = 0; i < 3; i++) {
-        const cx = x0 + 60 + i * 110;
-        const cy = 48 + (i % 2) * 24;
-        bCtx.beginPath(); bCtx.arc(cx, cy, 22, 0, Math.PI * 2); bCtx.arc(cx + 18, cy + 4, 16, 0, Math.PI * 2); bCtx.fill();
+    document.getElementById('cpTitle').textContent = `🚩 已抵達可佔領【${t.name}】`;
+    document.getElementById('cpDesc').innerHTML =
+      `目前據點耐久：<b>${cell.captureHp} / ${t.captureHp}</b><br>` +
+      `本次佔領預估剩餘：<b>${remain === 0 ? '🎉 立即佔領成功！' : `${remain} / ${t.captureHp}`}</b>`;
+
+    const modal = document.getElementById('capturePromptModal');
+    modal.classList.remove('hidden');
+
+    document.getElementById('btnCpCapture').onclick = () => {
+      modal.classList.add('hidden');
+      executeCapture(unit);
+    };
+
+    const altBtn = document.getElementById('btnCpAlt');
+    altBtn.textContent = canAtk ? '⚔️ 改選其他行動' : '⏸️ 原地待機';
+    altBtn.onclick = () => {
+      modal.classList.add('hidden');
+      if (canAtk) {
+        sound.sfx('click');
+        updateInspector();
+      } else {
+        unit.hasActed = true;
+        sound.sfx('standby');
+        afterUnitStandby();
       }
+    };
+  }
 
-      if (!isAir) {
-        // 地面與地形元素
-        bCtx.fillStyle = terrainId === 'forest' ? '#22c55e' : terrainId === 'mountain' ? '#94a3b8' : '#4ade80';
-        bCtx.fillRect(x0, 175, w, 115);
-        bCtx.fillStyle = '#15803d';
-        bCtx.fillRect(x0, 175, w, 6);
-        if (terrainId === 'forest') {
-          for (let i = 0; i < 4; i++) {
-            bCtx.fillStyle = '#16a34a';
-            bCtx.beginPath(); bCtx.arc(x0 + 40 + i * 80, 170, 22, 0, Math.PI * 2); bCtx.fill();
+  /* ---- 教學說明彈窗 ---- */
+  const TUTORIAL_CONTENT = {
+    basics: `
+      <div class="tut-card">
+        <h4>🏆 勝負條件</h4>
+        <ul>
+          <li><b>勝利</b>：派遣【步兵】佔領敵方首都（耐久 20）即可獲勝！</li>
+          <li><b>敗北</b>：我方首都淪陷，或超過 30 回合上限。</li>
+        </ul>
+      </div>
+      <div class="tut-card">
+        <h4>🔄 回合流程與整補</h4>
+        <ul>
+          <li>每回合開始依序結算：<b>資源收入 ➔ 駐留部隊自動補給／修理 ➔ 行動與生產</b>。</li>
+          <li>剛生產出的部隊需待下一回合才可出擊。</li>
+          <li>部隊全數待機（含基地駐留待出擊單位）後，系統會高亮提醒結束回合。</li>
+        </ul>
+      </div>
+    `,
+    resources: `
+      <div class="tut-card">
+        <h4>💰 三元資源互相制衡（大戰略核心）</h4>
+        <ul>
+          <li><b>軍資金（累積）</b>：用於生產、補充戰損機數（保留 Lv 練度）以及缺油時高價代付。佔領【城市】每回合 +500。</li>
+          <li><b>儲備燃料池（每回合重置不累積）</b>：供駐留整補與補給車加油消耗。佔領【煉油廠】每回合 +100。</li>
+          <li><b>工業力（動態生產半徑）</b>：僅允許在距我方首都 <b>≦ 工業力格數</b> 內的基地生產！開局為 5 格，請儘早派步兵佔領【工廠】(+5 格) 解鎖遠處的【空軍基地】！</li>
+        </ul>
+      </div>
+    `,
+    combat: `
+      <div class="tut-card">
+        <h4>✈️ 雙高度層與條件式 ZOC</h4>
+        <ul>
+          <li>同格可並存 1 支地上單位與 1 支高空戰機。戰機滯空每回合自動扣油，油量歸 0 將墜毀！</li>
+          <li><b>條件式控制區域（ZOC）</b>：敵軍周圍 6 格禁止穿越，但若敵軍沒有可攻擊我方的武裝（例如主力戰車無對空武裝），就不會卡住戰機。</li>
+        </ul>
+      </div>
+      <div class="tut-card">
+        <h4>⚔️ 同時交火、友軍支援與換裝</h4>
+        <ul>
+          <li>近戰反擊採<b>雙方同時開火</b>結算；目標周圍每多 1 支我方相鄰部隊，額外獲得 +10% 友軍支援火力！</li>
+          <li>【自走砲】屬遠程間接火力，移動後不可開火，請預先架設；【戰鬥攻擊機】駐留基地時可在「制空防空 / 密接支援」間自由換裝。</li>
+        </ul>
+      </div>
+    `,
+    controls: `
+      <div class="tut-card">
+        <h4>🖱️ 操作捷徑與提示</h4>
+        <ul>
+          <li><b>拖曳／滾輪</b>：平移與縮放微縮沙盤。</li>
+          <li><b>移動雙層提示</b>：藍色為可移動格、外圍紅色虛線為武器射程覆蓋、補給車外圍綠色虛線為可補給格。</li>
+          <li><b>[⏭️ 下一部隊]</b>：快速切換至下一個尚未行動的單位（包含基地內待出擊單位）。</li>
+          <li><b>[📡 工業半徑]</b>：開啟後會於地圖上高亮顯示我方目前的工業力覆蓋範圍。</li>
+        </ul>
+      </div>
+    `
+  };
+
+  function openTutorialModal(tabKey = 'basics') {
+    sound.sfx('click');
+    document.querySelectorAll('#tutTabs .tut-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabKey);
+    });
+    document.getElementById('tutContent').innerHTML = TUTORIAL_CONTENT[tabKey] || TUTORIAL_CONTENT.basics;
+    document.getElementById('tutorialModal').classList.remove('hidden');
+  }
+
+  /* =========================================================
+   * 15. 棋盤點擊互動處理
+   * ========================================================= */
+  function handleHexClick(col, row) {
+    if (ui.isAnimating || ui.isAiThinking || state.winner) return;
+    if (ui.redIsAI && state.activeFactionId === 'RED') return;
+
+    const k = cellKey(col, row);
+    const cell = state.map[k];
+    if (!cell) return;
+
+    // 狀態 1：移動模式（點選可達格顯示路徑與確定/取消浮動條）
+    if (ui.mode === 'MOVE' && ui.selectedUnitId) {
+      if (ui.reachableMap.has(k)) {
+        sound.sfx('click');
+        const info = ui.reachableMap.get(k);
+        ui.pendingMove = {
+          unitId: ui.selectedUnitId,
+          col, row, cost: info.cost, path: info.path
+        };
+        document.getElementById('moveConfirmTitle').textContent = `確認移動至 (${col}, ${row})？`;
+        document.getElementById('moveConfirmFuel').textContent = `消耗燃料: ${info.cost}`;
+        positionMoveConfirmBar();
+        return;
+      } else {
+        sound.sfx('cancel');
+        clearSelectionMode();
+        updateInspector();
+        return;
+      }
+    }
+
+    // 狀態 2：攻擊模式（點選紅框敵軍打開戰果預測）
+    if (ui.mode === 'ATTACK' && ui.selectedUnitId) {
+      const atk = state.units[ui.selectedUnitId];
+      const fieldUnits = getFieldUnitsAt(col, row);
+      const validEnemy = fieldUnits.find(u => ui.attackTargets.has(u.uid));
+      if (atk && validEnemy) {
+        openCombatModal(atk, validEnemy, ui.attackTargets.get(validEnemy.uid));
+        return;
+      } else {
+        sound.sfx('cancel');
+        clearSelectionMode();
+        updateInspector();
+        return;
+      }
+    }
+
+    // 狀態 3：一般選取
+    sound.sfx('click');
+    clearSelectionMode();
+    ui.selectedCell = { col, row };
+
+    const unitsHere = getFieldUnitsAt(col, row);
+    if (unitsHere.length === 2) {
+      // 同格同時有地上與高空單位：顯示雙層切換器
+      const airU = unitsHere.find(u => UNIT_CATALOG[u.catalogId].altitude === 'HIGH_AIR');
+      const gndU = unitsHere.find(u => UNIT_CATALOG[u.catalogId].altitude === 'GROUND');
+      ui.selectedUnitId = (airU && airU.factionId === state.activeFactionId) ? airU.uid : gndU.uid;
+
+      const picker = document.getElementById('layerPicker');
+      const btnG = document.getElementById('btnPickGround');
+      const btnA = document.getElementById('btnPickAir');
+      btnG.textContent = `地上：${UNIT_CATALOG[gndU.catalogId].name}`;
+      btnA.textContent = `高空：${UNIT_CATALOG[airU.catalogId].name}`;
+      btnG.onclick = () => { sound.sfx('click'); ui.selectedUnitId = gndU.uid; updateInspector(); };
+      btnA.onclick = () => { sound.sfx('click'); ui.selectedUnitId = airU.uid; updateInspector(); };
+      picker.classList.remove('hidden');
+    } else if (unitsHere.length === 1) {
+      ui.selectedUnitId = unitsHere[0].uid;
+    } else if (cell.ownerId === state.activeFactionId && cell.garrisonIds.length > 0) {
+      // 若外部無單位但基地內有待出擊駐留單位，優先選中第一位可出擊單位
+      const readyGar = cell.garrisonIds.map(id => state.units[id]).find(u => u && !u.hasActed);
+      ui.selectedUnitId = readyGar ? readyGar.uid : cell.garrisonIds[0];
+    } else {
+      ui.selectedUnitId = null;
+    }
+
+    updateInspector();
+  }
+
+  /* =========================================================
+   * 16. 主地圖沙盤繪製（Advance Wars 微縮模型風格）
+   * ========================================================= */
+  const canvas = document.getElementById('mapCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function resizeCanvas() {
+    const wrap = document.getElementById('canvasWrap');
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.floor(wrap.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(wrap.clientHeight * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function centerCamera() {
+    const wrap = document.getElementById('canvasWrap');
+    const pMin = hexToPixel(0, 0);
+    const pMax = hexToPixel(GRID_W - 1, GRID_H - 1);
+    const mapW = pMax.x - pMin.x + HEX_SIZE * 2.4;
+    const mapH = pMax.y - pMin.y + HEX_SIZE * 2.4;
+    const fitZoom = Math.min(1.15, Math.min((wrap.clientWidth - 24) / mapW, (wrap.clientHeight - 24) / mapH));
+    ui.zoom = Math.max(0.55, fitZoom);
+    const midX = (pMin.x + pMax.x) / 2;
+    const midY = (pMin.y + pMax.y) / 2;
+    ui.camX = wrap.clientWidth / 2 - midX * ui.zoom;
+    ui.camY = wrap.clientHeight / 2 - midY * ui.zoom;
+  }
+
+  function traceHex(cx, cy, radius) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI / 180) * (60 * i - 30);
+      const vx = cx + radius * Math.cos(ang);
+      const vy = cy + radius * Math.sin(ang);
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+  }
+
+  function drawTerrainArt(cell, x, y) {
+    const tid = cell.terrainId;
+    const ownerColor = cell.ownerId ? FACTION_META[cell.ownerId].main : '#94a3b8';
+    const ownerLight = cell.ownerId ? FACTION_META[cell.ownerId].light : '#cbd5e1';
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+
+    if (tid === 'plain') {
+      // 小草點綴
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 1.6;
+      [[-10, 6], [9, -5], [0, 12]].forEach(([gx, gy]) => {
+        ctx.beginPath();
+        ctx.moveTo(gx - 3, gy); ctx.lineTo(gx - 1, gy - 4);
+        ctx.moveTo(gx, gy); ctx.lineTo(gx + 2, gy - 5);
+        ctx.stroke();
+      });
+    } else if (tid === 'forest') {
+      // 具象叢林松樹群
+      [[-9, -4, 9], [9, -3, 8.5], [0, 7, 10]].forEach(([tx, ty, r]) => {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(tx - 2.2, ty + 2, 4.4, 7);
+        ctx.fillStyle = '#15803d';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath(); ctx.arc(tx - 2.5, ty - 2.5, r * 0.45, 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (tid === 'mountain') {
+      // 雪頂險峰
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-20, 14); ctx.lineTo(-4, -18); ctx.lineTo(14, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath(); ctx.moveTo(-4, 14); ctx.lineTo(10, -12); ctx.lineTo(22, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // 白雪山頂
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.moveTo(-4, -18); ctx.lineTo(-9, -6); ctx.lineTo(-3, -9); ctx.lineTo(2, -6); ctx.closePath(); ctx.fill();
+    } else if (tid === 'capital') {
+      // 首都司令部星堡
+      ctx.fillStyle = ownerColor;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-15, -6, 30, 20); ctx.strokeRect(-15, -6, 30, 20);
+      ctx.fillStyle = ownerLight;
+      ctx.fillRect(-10, -18, 20, 14); ctx.strokeRect(-10, -18, 20, 14);
+      // 屋頂星標與旗桿
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(0, -11, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-11, 0, 6, 8); ctx.fillRect(5, 0, 6, 8);
+    } else if (tid === 'city') {
+      // 城市高樓群
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-14, -10, 12, 22); ctx.strokeRect(-14, -10, 12, 22);
+      ctx.fillStyle = ownerLight;
+      ctx.fillRect(-2, -16, 14, 28); ctx.strokeRect(-2, -16, 14, 28);
+      ctx.fillStyle = ownerColor;
+      ctx.fillRect(-14, -10, 12, 5); ctx.strokeRect(-14, -10, 12, 5);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(2, -10, 3, 4); ctx.fillRect(7, -10, 3, 4);
+      ctx.fillRect(2, -2, 3, 4); ctx.fillRect(7, -2, 3, 4);
+    } else if (tid === 'air_base') {
+      // 空軍跑道與機棚
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-19, 2, 38, 11); ctx.strokeRect(-19, 2, 38, 11);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(-15, 7.5); ctx.lineTo(15, 7.5); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = ownerColor;
+      ctx.strokeStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(-4, -2, 11, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ownerLight;
+      ctx.fillRect(9, -15, 7, 17); ctx.strokeRect(9, -15, 7, 17);
+    } else if (tid === 'factory') {
+      // 工業工廠與雙煙囪
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-12, -18, 5, 16); ctx.strokeRect(-12, -18, 5, 16);
+      ctx.fillRect(-4, -16, 5, 14); ctx.strokeRect(-4, -16, 5, 14);
+      ctx.fillStyle = ownerColor;
+      ctx.beginPath();
+      ctx.moveTo(-16, 13); ctx.lineTo(-16, -4); ctx.lineTo(-6, 1); ctx.lineTo(-6, -4);
+      ctx.lineTo(4, 1); ctx.lineTo(4, -4); ctx.lineTo(16, 1); ctx.lineTo(16, 13);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (tid === 'refinery') {
+      // 煉油廠儲油槽
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.roundRect(-15, -7, 14, 19, 4); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(1, -11, 14, 23, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ownerColor;
+      ctx.fillRect(-15, -1, 14, 5); ctx.fillRect(1, -3, 14, 5);
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(8, -14, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 駐留單位數量小徽章
+    if (cell.garrisonIds.length > 0) {
+      ctx.fillStyle = ownerColor;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-21, -24, 22, 13, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 9.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🏠${cell.garrisonIds.length}`, -10, -14.5);
+    }
+
+    // 若正在被佔領（耐久未滿），顯示進度條
+    const maxCap = TERRAIN_TABLE[tid].captureHp;
+    if (maxCap > 0 && cell.captureHp < maxCap) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-16, 16, 32, 6);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-15, 17, 30 * (cell.captureHp / maxCap), 4);
+    }
+
+    ctx.restore();
+  }
+
+  function drawMapUnit(u, x, y, bounce = 0) {
+    const cat = UNIT_CATALOG[u.catalogId];
+    const fac = FACTION_META[u.factionId];
+    const isAir = cat.altitude === 'HIGH_AIR';
+    const liftY = isAir ? -9 : 0;
+
+    ctx.save();
+    ctx.translate(x, y - bounce + liftY);
+    if (u.hasActed) ctx.globalAlpha = 0.62;
+
+    // 地面投影
+    ctx.fillStyle = isAir ? 'rgba(15,23,42,0.22)' : 'rgba(15,23,42,0.30)';
+    ctx.beginPath();
+    ctx.ellipse(0, isAir ? 20 : 12, isAir ? 14 : 16, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Advance Wars 白色貼紙描邊底座
+    ctx.save();
+    ctx.scale(0.62, 0.62);
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 0;
+    // 繪製具象單位
+    drawBattleSprite(ctx, u.catalogId, u.factionId, 0, 0, 1.0, u.factionId === 'BLUE');
+    ctx.restore();
+
+    ctx.globalAlpha = 1;
+
+    // 右下角機數（HP）標籤
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(7, 5, 17, 14, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = u.hp <= 3 ? '#f87171' : '#ffffff';
+    ctx.font = '900 10.5px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(u.hp), 15.5, 15.5);
+
+    // 左上角高顯眼等級星章（Lv.2 以上醒目呈現，Lv.1 精簡小章）
+    if (u.level >= 2) {
+      const lvBg = u.level >= 4 ? '#ef4444' : (u.level === 3 ? '#f97316' : '#facc15');
+      const lvTxt = u.level >= 3 ? '#ffffff' : '#0f172a';
+      ctx.fillStyle = lvBg;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-24, -22, 26, 14, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = lvTxt;
+      ctx.font = '900 9.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(`★L${u.level}`, -11, -11.5);
+    }
+
+    // 高度或換裝小標記（戰機顯示制空/密接）
+    if (isAir) {
+      ctx.fillStyle = u.loadoutId === 'air_sup' ? '#38bdf8' : '#fb923c';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(7, -21, 16, 12, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 8.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(u.loadoutId === 'air_sup' ? '空' : '地', 15, -12);
+    }
+
+    // 待機勾選標記
+    if (u.hasActed) {
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(-16, 12, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 8px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('E', -16, 15);
+    }
+
+    ctx.restore();
+  }
+
+  function renderLoop(now) {
+    if (!state) {
+      requestAnimationFrame(renderLoop);
+      return;
+    }
+
+    const wrap = document.getElementById('canvasWrap');
+    ctx.clearRect(0, 0, wrap.clientWidth, wrap.clientHeight);
+
+    ctx.save();
+    ctx.translate(ui.camX, ui.camY);
+    ctx.scale(ui.zoom, ui.zoom);
+
+    const activeFac = state.factions[state.activeFactionId];
+
+    // 1. 繪製所有六角格與地形
+    for (let r = 0; r < GRID_H; r++) {
+      for (let c = 0; c < GRID_W; c++) {
+        const k = cellKey(c, r);
+        const cell = state.map[k];
+        const t = TERRAIN_TABLE[cell.terrainId];
+        const p = hexToPixel(c, r);
+
+        traceHex(p.x, p.y, HEX_SIZE - 0.6);
+        ctx.fillStyle = t.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // 工業半徑覆蓋提示
+        if (ui.showIndustrial && hexDistance(cell, activeFac.capital) <= activeFac.industrialPower) {
+          traceHex(p.x, p.y, HEX_SIZE - 2.5);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.26)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(234, 179, 8, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // 移動模式：可達格、外圍武器射程、外圍補給範圍
+        if (ui.mode === 'MOVE') {
+          if (ui.reachableMap.has(k)) {
+            traceHex(p.x, p.y, HEX_SIZE - 2.5);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.44)';
+            ctx.fill();
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+          } else if (ui.attackRangeSet.has(k)) {
+            traceHex(p.x, p.y, HEX_SIZE - 3);
+            ctx.fillStyle = 'rgba(251, 113, 133, 0.28)';
+            ctx.fill();
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = '#e11d48';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+            ctx.restore();
+          } else if (ui.supplyRangeSet.has(k)) {
+            traceHex(p.x, p.y, HEX_SIZE - 3);
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.28)';
+            ctx.fill();
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = '#059669';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+            ctx.restore();
           }
-        } else if (terrainId === 'city' || terrainId === 'capital') {
-          bCtx.fillStyle = '#cbd5e1'; bCtx.strokeStyle = '#1e293b'; bCtx.lineWidth = 2;
-          bCtx.fillRect(x0 + 30, 130, 38, 45); bCtx.strokeRect(x0 + 30, 130, 38, 45);
-          bCtx.fillRect(x0 + 250, 120, 44, 55); bCtx.strokeRect(x0 + 250, 120, 44, 55);
         }
+
+        drawTerrainArt(cell, p.x, p.y);
       }
+    }
+
+    // 2. 預覽移動路徑黃色箭頭
+    if (ui.pendingMove && ui.pendingMove.path && ui.pendingMove.path.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ui.pendingMove.path.forEach((pt, idx) => {
+        const px = hexToPixel(pt.col, pt.row);
+        if (idx === 0) ctx.moveTo(px.x, px.y);
+        else ctx.lineTo(px.x, px.y);
+      });
+      ctx.stroke();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. 繪製場上部隊（地上先畫、高空後畫；移動動畫中的單位最後畫）
+    const fieldUnits = Object.values(state.units).filter(u => !u.isGarrisoned);
+    const groundUnits = fieldUnits.filter(u => UNIT_CATALOG[u.catalogId].altitude === 'GROUND' && (!ui.movingAnim || ui.movingAnim.unitId !== u.uid));
+    const airUnits = fieldUnits.filter(u => UNIT_CATALOG[u.catalogId].altitude === 'HIGH_AIR' && (!ui.movingAnim || ui.movingAnim.unitId !== u.uid));
+
+    for (const u of groundUnits) {
+      const p = hexToPixel(u.col, u.row);
+      drawMapUnit(u, p.x, p.y, 0);
+    }
+    for (const u of airUnits) {
+      const p = hexToPixel(u.col, u.row);
+      drawMapUnit(u, p.x, p.y, 0);
+    }
+    if (ui.movingAnim && state.units[ui.movingAnim.unitId]) {
+      drawMapUnit(state.units[ui.movingAnim.unitId], ui.movingAnim.x, ui.movingAnim.y, ui.movingAnim.bounce);
+    }
+
+    // 4. 攻擊模式：目標紅色準星高亮
+    if (ui.mode === 'ATTACK') {
+      const pulse = 0.65 + 0.35 * Math.sin(now / 160);
+      for (const defUid of ui.attackTargets.keys()) {
+        const dUnit = state.units[defUid];
+        if (!dUnit) continue;
+        const p = hexToPixel(dUnit.col, dUnit.row);
+        traceHex(p.x, p.y, HEX_SIZE - 2);
+        ctx.fillStyle = `rgba(244, 63, 94, ${0.28 * pulse})`;
+        ctx.fill();
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+      }
+    }
+
+    // 5. 輕微呼吸閃爍的選取光標
+    if (ui.selectedCell) {
+      const p = hexToPixel(ui.selectedCell.col, ui.selectedCell.row);
+      const glow = 0.5 + 0.5 * Math.sin(now / 220);
+      ctx.save();
+      traceHex(p.x, p.y, HEX_SIZE - 1);
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.14 + 0.16 * glow})`;
+      ctx.fill();
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 8 + 10 * glow;
+      ctx.strokeStyle = `rgba(250, 204, 21, ${0.72 + 0.28 * glow})`;
+      ctx.lineWidth = 3.6 + 1.1 * glow;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. 補給特效（翠綠擴散光環 + 星光粒子 + 上升燃料數值）
+    ui.resupplyFx = ui.resupplyFx.filter(fx => now - fx.startTime < fx.duration);
+    for (const fx of ui.resupplyFx) {
+      const t = (now - fx.startTime) / fx.duration;
+      const p = hexToPixel(fx.col, fx.row);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 4 * (1 - t) + 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 10 + t * 32, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6 + t * 2.5;
+        const sr = 12 + t * 22;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(p.x + Math.cos(ang) * sr, p.y + Math.sin(ang) * sr, 3.2 * (1 - t) + 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.font = '900 14px system-ui';
+      ctx.textAlign = 'center';
+      const ty = p.y - 16 - t * 24;
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(`⛽ +${fx.amount}`, p.x, ty);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillText(`⛽ +${fx.amount}`, p.x, ty);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    requestAnimationFrame(renderLoop);
+  }
+
+  /* =========================================================
+   * 17. 開局初始化（生成全新隨機平衡戰場）
+   * ========================================================= */
+  function initNewGame() {
+    document.getElementById('bannerOverlay').classList.add('hidden');
+    document.getElementById('baseModal').classList.add('hidden');
+    document.getElementById('combatModal').classList.add('hidden');
+    document.getElementById('garrisonPromptModal').classList.add('hidden');
+    document.getElementById('capturePromptModal').classList.add('hidden');
+    document.getElementById('levelUpModal').classList.add('hidden');
+    document.getElementById('restartModal').classList.add('hidden');
+    document.getElementById('logBox').innerHTML = '';
+
+    nextUid = 1;
+    ui.isAiThinking = false;
+    ui.isAnimating = false;
+    ui.movingAnim = null;
+    ui.resupplyFx = [];
+    clearSelectionMode();
+
+    const gen = generateBalancedRandomMap();
+    document.getElementById('mapSeedBadge').textContent = `🗺️ ${gen.sectorName}`;
+
+    state = {
+      turn: 1,
+      maxTurns: 30,
+      activeFactionId: 'BLUE',
+      winner: null,
+      map: gen.map,
+      factions: {
+        BLUE: { funds: 2000, fuelReserve: 100, industrialPower: 5, capital: gen.blueCap, unitLimit: 20 },
+        RED:  { funds: 2000, fuelReserve: 100, industrialPower: 5, capital: gen.redCap, unitLimit: 20 }
+      },
+      units: {}
     };
 
-    const drawMiniSquad = (xCenter, isLeft, catalogId, factionId, hp, recoilX) => {
-      const count = Math.ceil(hp / 2); // 10HP -> 5 隻微縮單位
-      const fCol = FACTION_META[factionId];
-      const isAir = UNIT_CATALOG[catalogId].altitude === 'HIGH_AIR';
-      const slots = [[-55, -25], [25, -20], [-20, 10], [50, 15], [-60, 42]];
-      for (let i = 0; i < count; i++) {
-        const [ox, oy] = slots[i];
-        const sx = xCenter + (isLeft ? ox : -ox) + recoilX;
-        const sy = (isAir ? 135 : 210) + oy;
-        bCtx.save();
-        bCtx.translate(sx, sy);
-        if (!isLeft) bCtx.scale(-1, 1);
-        bCtx.strokeStyle = '#0f172a'; bCtx.lineWidth = 2.2;
-        if (catalogId === 'fighter_atk') {
-          bCtx.fillStyle = fCol.main;
-          bCtx.beginPath(); bCtx.moveTo(22, 0); bCtx.lineTo(-16, -13); bCtx.lineTo(-8, 0); bCtx.lineTo(-16, 13); bCtx.closePath(); bCtx.fill(); bCtx.stroke();
-          bCtx.fillStyle = '#bae6fd'; bCtx.beginPath(); bCtx.ellipse(6, 0, 6, 3, 0, 0, Math.PI * 2); bCtx.fill();
-        } else if (catalogId === 'infantry') {
-          bCtx.fillStyle = fCol.main;
-          bCtx.beginPath(); bCtx.arc(0, -10, 7, 0, Math.PI * 2); bCtx.fill(); bCtx.stroke();
-          bCtx.fillRect(-6, -3, 12, 14); bCtx.strokeRect(-6, -3, 12, 14);
+    // 在雙方首都周邊隨機配置平衡開局兵力（2 步兵、1 主力戰車、1 自走砲、1 補給車）
+    const spawnAround = (factionId, cap) => {
+      const nbs = getNeighbors(cap.col, cap.row).filter(nb => state.map[cellKey(nb.col, nb.row)].terrainId !== 'mountain');
+      const roster = ['infantry', 'mbt', 'spg', 'supply_truck'];
+      createUnit('infantry', factionId, cap.col, cap.row, false);
+      roster.forEach((cid, i) => {
+        const slot = nbs[i % nbs.length];
+        if (slot && !getFieldUnitAtAltitude(slot.col, slot.row, 'GROUND')) {
+          createUnit(cid, factionId, slot.col, slot.row, false);
         } else {
-          bCtx.fillStyle = '#334155'; bCtx.fillRect(-18, 6, 36, 9); bCtx.strokeRect(-18, 6, 36, 9);
-          bCtx.fillStyle = fCol.main; bCtx.fillRect(-15, -5, 30, 12); bCtx.strokeRect(-15, -5, 30, 12);
-          bCtx.fillStyle = fCol.light; bCtx.beginPath(); bCtx.arc(-2, -7, 8, 0, Math.PI * 2); bCtx.fill(); bCtx.stroke();
-          bCtx.lineWidth = 3.5; bCtx.beginPath(); bCtx.moveTo(5, -8); bCtx.lineTo(24, catalogId === 'spg' || catalogId === 'sam' ? -18 : -10); bCtx.stroke();
+          createUnit(cid, factionId, cap.col, cap.row, true);
         }
-        bCtx.restore();
-      }
-    };
-
-    const drawExplosionCluster = (cx, cy, progress) => {
-      const r = 14 + Math.sin(progress * Math.PI) * 34;
-      const offs = [[-35, -10], [20, 15], [0, -25], [35, -5]];
-      offs.forEach(([ox, oy], idx) => {
-        const p = Math.max(0, Math.min(1, progress * 1.4 - idx * 0.12));
-        if (p <= 0 || p >= 1) return;
-        bCtx.fillStyle = `rgba(249, 115, 22, ${1 - p})`;
-        bCtx.beginPath(); bCtx.arc(cx + ox, cy + oy, r * p, 0, Math.PI * 2); bCtx.fill();
-        bCtx.fillStyle = `rgba(250, 204, 21, ${1 - p})`;
-        bCtx.beginPath(); bCtx.arc(cx + ox, cy + oy, r * p * 0.55, 0, Math.PI * 2); bCtx.fill();
       });
     };
 
-    const frame = (now) => {
-      if (finished) return;
-      const elapsed = now - startTime;
-      if (elapsed >= totalDuration) { cleanup(); return; }
+    spawnAround('BLUE', gen.blueCap);
+    spawnAround('RED', gen.redCap);
 
-      // 判定當前階段與震動
-      let atkRecoil = 0, defShakeX = 0, atkShakeX = 0, defRecoil = 0;
+    centerCamera();
+    addLog(`🎲 已生成全新對稱戰區【${gen.sectorName}】！佔領工廠解鎖空軍基地，並奪取敵軍首都！`);
+    beginFactionTurn('BLUE');
 
-      if (elapsed < 450) {
-        callout.textContent = `⚔️ ${atkW.name} 發射！`;
-        callout.classList.remove('hidden');
-      } else if (elapsed < 1300) {
-        if (!sfxFlags.atkFire) { sfxFlags.atkFire = true; sound.sfx(atkW.tags.includes('MISSILE') ? 'missile' : 'cannon'); }
-        atkRecoil = -Math.sin(((elapsed - 450) / 850) * Math.PI * 3) * 6;
-      } else if (elapsed < 2150) {
-        if (!sfxFlags.defHit) {
-          sfxFlags.defHit = true;
-          sound.sfx('explode');
-          curDefHp = finalDefHp;
-          syncBars();
-        }
-        defShakeX = (Math.random() - 0.5) * 10;
-      } else if (counterW && elapsed < 2600) {
-        callout.textContent = `🛡️ 反擊！${counterW.name}！`;
-      } else if (counterW && elapsed < 3350) {
-        if (!sfxFlags.defFire) { sfxFlags.defFire = true; sound.sfx(counterW.tags.includes('MISSILE') ? 'missile' : 'cannon'); }
-        defRecoil = Math.sin(((elapsed - 2600) / 750) * Math.PI * 3) * 6;
-      } else if (counterW && elapsed < 4000) {
-        if (!sfxFlags.atkHit) {
-          sfxFlags.atkHit = true;
-          sound.sfx('explode');
-          curAtkHp = finalAtkHp;
-          syncBars();
-        }
-        atkShakeX = (Math.random() - 0.5) * 10;
-      } else {
-        callout.textContent = finalDefHp <= 0 ? '💥 敵軍部隊全滅！' : finalAtkHp <= 0 ? '💥 我軍部隊全滅！' : '交戰結束';
-      }
-
-      // 繪製左右分屏背景
-      bCtx.clearRect(0, 0, 680, 290);
-      bCtx.save();
-      bCtx.translate(atkShakeX, 0);
-      drawSideBg(0, 340, atkCat.altitude === 'HIGH_AIR', atkTerrain.id);
-      drawMiniSquad(165, true, atk.catalogId, atk.factionId, curAtkHp, atkRecoil);
-      bCtx.restore();
-
-      bCtx.save();
-      bCtx.translate(defShakeX, 0);
-      drawSideBg(340, 340, defCat.altitude === 'HIGH_AIR', defTerrain.id);
-      drawMiniSquad(515, false, def.catalogId, def.factionId, curDefHp, defRecoil);
-      bCtx.restore();
-
-      // 中央分隔線
-      bCtx.fillStyle = '#0f172a';
-      bCtx.fillRect(337, 0, 6, 290);
-
-      // 彈道動畫（Phase 2：左到右）
-      if (elapsed >= 450 && elapsed < 1300) {
-        const p = (elapsed - 450) / 850;
-        for (let i = 0; i < 3; i++) {
-          const px = 210 + p * 300 - i * 28;
-          const py = (atkCat.altitude === 'HIGH_AIR' ? 130 : 195) + (i - 1) * 18;
-          bCtx.fillStyle = atkW.tags.includes('MISSILE') ? '#f59e0b' : '#ef4444';
-          bCtx.beginPath(); bCtx.arc(px, py, 7, 0, Math.PI * 2); bCtx.fill();
-          bCtx.strokeStyle = '#ffffff'; bCtx.lineWidth = 3;
-          bCtx.beginPath(); bCtx.moveTo(px - 22, py); bCtx.lineTo(px, py); bCtx.stroke();
-        }
-      }
-
-      // 防守方受擊爆炸與浮動傷害（Phase 3）
-      if (elapsed >= 1300 && elapsed < 2150) {
-        const p = (elapsed - 1300) / 850;
-        drawExplosionCluster(510, defCat.altitude === 'HIGH_AIR' ? 135 : 200, p);
-        bCtx.font = '900 34px Fredoka, Noto Sans TC'; bCtx.textAlign = 'center';
-        bCtx.strokeStyle = '#ffffff'; bCtx.lineWidth = 6;
-        bCtx.strokeText(`-${atkRes.dmg}`, 510, 120 - p * 25);
-        bCtx.fillStyle = '#ef4444';
-        bCtx.fillText(`-${atkRes.dmg}`, 510, 120 - p * 25);
-      }
-
-      // 反擊彈道（Phase 4：右到左）
-      if (counterW && elapsed >= 2600 && elapsed < 3350) {
-        const p = (elapsed - 2600) / 750;
-        for (let i = 0; i < 3; i++) {
-          const px = 470 - p * 300 + i * 28;
-          const py = (defCat.altitude === 'HIGH_AIR' ? 130 : 195) + (i - 1) * 18;
-          bCtx.fillStyle = counterW.tags.includes('MISSILE') ? '#f59e0b' : '#38bdf8';
-          bCtx.beginPath(); bCtx.arc(px, py, 7, 0, Math.PI * 2); bCtx.fill();
-          bCtx.strokeStyle = '#ffffff'; bCtx.lineWidth = 3;
-          bCtx.beginPath(); bCtx.moveTo(px + 22, py); bCtx.lineTo(px, py); bCtx.stroke();
-        }
-      }
-
-      // 攻擊方受反擊爆炸與浮動傷害
-      if (counterW && elapsed >= 3350 && elapsed < 4050) {
-        const p = (elapsed - 3350) / 700;
-        drawExplosionCluster(165, atkCat.altitude === 'HIGH_AIR' ? 135 : 200, p);
-        bCtx.font = '900 34px Fredoka, Noto Sans TC'; bCtx.textAlign = 'center';
-        bCtx.strokeStyle = '#ffffff'; bCtx.lineWidth = 6;
-        bCtx.strokeText(`-${defRes.dmg}`, 165, 120 - p * 25);
-        bCtx.fillStyle = '#f97316';
-        bCtx.fillText(`-${defRes.dmg}`, 165, 120 - p * 25);
-      }
-
-      rafId = requestAnimationFrame(frame);
-    };
-
-    rafId = requestAnimationFrame(frame);
-  });
-}
-
-// 執行戰鬥（先播放分屏交火 Pop-up 動畫，再結算扣血與經驗升級）
-async function executeCombat(atkId, defId, weaponId) {
-  const atk = state.units[atkId];
-  const def = state.units[defId];
-  if (!atk || !def) return;
-
-  const atkW = WEAPON_TABLE[weaponId];
-  const atkRes = calcDamage(atk, def, atkW);
-  const counterW = getBestCounterWeapon(def, atk);
-  const defRes = counterW ? calcDamage(def, atk, counterW) : null;
-
-  setAnimationLock(true, '⚔️ 交戰演出中...');
-  await playCombatAnimation(atk, def, atkW, atkRes, counterW, defRes);
-  setAnimationLock(false);
-
-  // 消耗彈藥
-  atk.ammo[weaponId] = Math.max(0, (atk.ammo[weaponId] || 0) - 1);
-  if (counterW) def.ammo[counterW.id] = Math.max(0, (def.ammo[counterW.id] || 0) - 1);
-
-  // 地圖浮動數字
-  spawnFloatingText(def.col, def.row, `-${atkRes.dmg}`, '#ef4444');
-  if (defRes && defRes.dmg > 0) {
-    spawnFloatingText(atk.col, atk.row, `-${defRes.dmg}`, '#f97316');
-  }
-
-  // 同時扣血
-  def.hp -= atkRes.dmg;
-  if (defRes) atk.hp -= defRes.dmg;
-
-  const atkName = `${FACTION_META[atk.factionId].name}${UNIT_CATALOG[atk.catalogId].name}`;
-  const defName = `${FACTION_META[def.factionId].name}${UNIT_CATALOG[def.catalogId].name}`;
-  addLog(`⚔️ ${atkName} 以【${atkW.name}】擊破 ${defName} ${atkRes.dmg} 機${defRes ? `（反擊損 ${defRes.dmg} 機）` : '（無反擊）'}`);
-
-  // 經驗與升級
-  const grantExp = (u, amount) => {
-    if (u.hp <= 0 || u.level >= 5) return;
-    u.exp += amount;
-    while (u.exp >= 10 && u.level < 5) {
-      u.exp -= 10;
-      u.level++;
-      addLog(`⭐ ${FACTION_META[u.factionId].name}${UNIT_CATALOG[u.catalogId].name} 晉升至 Lv.${u.level}！`, 'text-amber-700');
-    }
-  };
-  grantExp(atk, atkRes.dmg + (def.hp <= 0 ? 5 : 0));
-  if (defRes) grantExp(def, defRes.dmg + (atk.hp <= 0 ? 5 : 0));
-
-  // 全滅處理
-  if (def.hp <= 0) {
-    spawnExplosionFX(def.col, def.row);
-    delete state.units[def.uid];
-  }
-  if (atk.hp <= 0) {
-    spawnExplosionFX(atk.col, atk.row);
-    delete state.units[atk.uid];
-  } else {
-    atk.hasActed = true;
-  }
-
-  ui.mode = 'IDLE';
-  ui.reachable.clear();
-  ui.attackRangeOverlay.clear();
-  ui.attackable.clear();
-  if (atk.hp <= 0) ui.selectedUnitId = null;
-
-  updateHUD();
-  updateInspector();
-}
-// ... existing code ...
-// 回合切換核心循環（收入 → 燃料池重置 → 自動補給/修理 → 高空滯空油耗）
-function endTurn() {
-  if (state.winner || ui.isAiThinking || ui.isAnimating) return;
-
-  const endingFaction = state.activeFactionId;
-// ... existing code ...
-    // 若是低油戰機，優先返回我方空軍基地收納
-    if (cat.altitude === 'HIGH_AIR' && u.fuel <= 16) {
-      const airBase = Object.values(state.map).find(c => c.terrainId === 'air_base' && c.ownerId === 'RED' && c.garrisonIds.length < 6);
-      if (airBase) {
-        const reach = computeReachable(u);
-        const bk = cellKey(airBase.col, airBase.row);
-        if (reach.has(bk)) {
-          const info = reach.get(bk);
-          await animateMoveAlongPath(u, info.path, info.cost);
-          executeGarrison(u);
-          await delay(260);
-          continue;
-        }
-      }
-    }
-
-    // 若是自走砲（移動後不可開火），先檢查原地能否開火
-    if (cat.id === 'spg') {
-      const targets = [...getAttackableTargets(u)];
-      if (targets.length > 0) {
-        await executeCombat(u.uid, targets[0], loadout.weaponIds[0]);
-        await delay(300);
-        continue;
-      }
-    }
-// ... existing code ...
-    if (bestMove && (bestMove.col !== u.col || bestMove.row !== u.row)) {
-      await animateMoveAlongPath(u, bestMove.path, bestMove.cost);
-      await delay(180);
-    }
-
-    // 移動後檢查佔領或攻擊
-    const afterCell = state.map[cellKey(u.col, u.row)];
-    if (cat.traits.includes('CAPTURE') && TERRAIN_TABLE[afterCell.terrainId].isBase && afterCell.ownerId !== 'RED') {
-      executeCapture(u);
-      await delay(280);
-      continue;
-    }
-
-    const targets = [...getAttackableTargets(u)];
-    if (targets.length > 0) {
-      let bestTarget = null, bestW = null, maxDmg = -1;
-      for (const tid of targets) {
-        const def = state.units[tid];
-        for (const w of getValidWeapons(u, def, false)) {
-          const res = calcDamage(u, def, w);
-          if (res.dmg > maxDmg) { maxDmg = res.dmg; bestTarget = tid; bestW = w.id; }
-        }
-      }
-      if (bestTarget && bestW) {
-        await executeCombat(u.uid, bestTarget, bestW);
-        await delay(260);
-        continue;
-      }
-    }
-
-    u.hasActed = true;
-  }
-// ... existing code ...
-  ui.isAiThinking = false;
-  document.getElementById('btnEndTurn').disabled = false;
-  if (!state.winner) endTurn();
-}
-
-// 逐格平滑移動動畫（不瞬移，移動期間鎖住所有操作）
-function animateMoveAlongPath(unit, path, totalCost) {
-  return new Promise(resolve => {
-    if (!path || path.length <= 1) { resolve(); return; }
-    const cat = UNIT_CATALOG[unit.catalogId];
-    const stepMs = 165;
-    setAnimationLock(true, `🚚 ${cat.name} 移動中...`);
-
-    let segIdx = 0;
-    let segStart = performance.now();
-    sound.sfx(cat.altitude === 'HIGH_AIR' ? 'move_air' : 'move_ground');
-
-    const stepFrame = (now) => {
-      const t = Math.min(1, (now - segStart) / stepMs);
-      const p1 = hexToPixel(path[segIdx].col, path[segIdx].row);
-      const p2 = hexToPixel(path[segIdx + 1].col, path[segIdx + 1].row);
-      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-
-      ui.moveAnim = {
-        unitId: unit.uid,
-        x: p1.x + (p2.x - p1.x) * ease,
-        y: p1.y + (p2.y - p1.y) * ease - Math.sin(t * Math.PI) * 7,
-        tilt: (p2.x >= p1.x ? 1 : -1) * Math.sin(t * Math.PI) * 0.08
-      };
-
-      if (t >= 1) {
-        spawnMoveTrailFX(path[segIdx].col, path[segIdx].row, path[segIdx + 1].col, path[segIdx + 1].row);
-        segIdx++;
-        if (segIdx >= path.length - 1) {
-          const dest = path[path.length - 1];
-          unit.col = dest.col;
-          unit.row = dest.row;
-          unit.fuel = Math.max(0, unit.fuel - totalCost);
-          unit.fuelSpentThisTurn += totalCost;
-          unit.movedThisTurn = true;
-          ui.moveAnim = null;
-          setAnimationLock(false);
-          resolve();
-          return;
-        }
-        segStart = now;
-        sound.sfx(cat.altitude === 'HIGH_AIR' ? 'move_air' : 'move_ground');
-      }
-      requestAnimationFrame(stepFrame);
-    };
-
-    requestAnimationFrame(stepFrame);
-  });
-}
-// ... existing code ...
-  // 可移動範圍高亮（亮天藍）與外圍可攻擊範圍（珊瑚紅虛線框）
-  const ck = cellKey(cell.col, cell.row);
-  if ((ui.mode === 'MOVE' || ui.mode === 'MOVE_CONFIRM') && ui.reachable.has(ck)) {
-    drawHexPath(x, y, HEX_SIZE - 3);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.52)';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#0284c7';
-    ctx.stroke();
-  } else if ((ui.mode === 'MOVE' || ui.mode === 'MOVE_CONFIRM') && ui.attackRangeOverlay.has(ck)) {
-    drawHexPath(x, y, HEX_SIZE - 3);
-    ctx.fillStyle = 'rgba(251, 113, 133, 0.34)';
-    ctx.fill();
-    ctx.save();
-    ctx.setLineDash([5, 4]);
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#e11d48';
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 可愛微縮地形裝飾
-// ... existing code ...
-function drawUnit(unit, time) {
-  const cat = UNIT_CATALOG[unit.catalogId];
-  const isAir = cat.altitude === 'HIGH_AIR';
-  const isMoving = ui.moveAnim && ui.moveAnim.unitId === unit.uid;
-  const { x: baseX, y: baseY } = isMoving ? { x: ui.moveAnim.x, y: ui.moveAnim.y } : hexToPixel(unit.col, unit.row);
-
-  // 高空單位浮空偏移並繪製地面陰影，讓同格地上/高空單位同時清晰可見
-  const bob = isMoving ? 0 : Math.sin(time * 0.005 + unit.col) * 1.8;
-  const x = isAir ? baseX + 6 : baseX;
-  const y = isAir ? baseY - 12 + bob : baseY + bob * 0.4;
-
-  if (isAir) {
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-    ctx.beginPath(); ctx.ellipse(baseX + 2, baseY + 12, 13, 6, 0, 0, Math.PI * 2); ctx.fill();
-  }
-
-  ctx.save();
-  if (isMoving && ui.moveAnim.tilt) {
-    ctx.translate(x, y);
-    ctx.rotate(ui.moveAnim.tilt);
-    ctx.translate(-x, -y);
-  }
-  if (unit.hasActed) ctx.filter = 'brightness(0.68) saturate(0.6)';
-// ... existing code ...
-  // 2. 選取格與懸停格邊框
-  if (ui.hoveredCell) {
-    const { x, y } = hexToPixel(ui.hoveredCell.col, ui.hoveredCell.row);
-    drawHexPath(x, y, HEX_SIZE - 1);
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3; ctx.stroke();
-  }
-  if (ui.selectedCell) {
-    const { x, y } = hexToPixel(ui.selectedCell.col, ui.selectedCell.row);
-    drawHexPath(x, y, HEX_SIZE - 1);
-    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 4; ctx.stroke();
-  }
-
-  // 2.5 移動確認路徑箭頭與目的地殘影預覽
-  if (ui.mode === 'MOVE_CONFIRM' && ui.pendingMove && ui.pendingMove.path.length > 1) {
-    const path = ui.pendingMove.path;
-    ctx.save();
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 7;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    path.forEach((pt, idx) => {
-      const p = hexToPixel(pt.col, pt.row);
-      if (idx === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
-    ctx.stroke();
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.stroke();
-    ctx.restore();
-
-    // 目的地半透明目標光環
-    const destP = hexToPixel(ui.pendingMove.col, ui.pendingMove.row);
-    drawHexPath(destP.x, destP.y, HEX_SIZE - 4);
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.42)';
-    ctx.fill();
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
-
-  // 3. 繪製單位（先地上、後高空）
-// ... existing code ...
-function handleHexClick(col, row) {
-  if (state.winner || ui.isAiThinking || ui.isAnimating) return;
-  document.getElementById('layerPicker').classList.add('hidden');
-  const ck = cellKey(col, row);
-
-  // 1. 若處於移動模式或確認模式且點選可到達格 → 顯示路徑與〔確定／取消〕確認條（不立即移動）
-  if ((ui.mode === 'MOVE' || ui.mode === 'MOVE_CONFIRM') && ui.selectedUnitId && ui.reachable.has(ck)) {
-    const info = ui.reachable.get(ck);
-    ui.mode = 'MOVE_CONFIRM';
-    ui.pendingMove = { unitId: ui.selectedUnitId, col, row, cost: info.cost, path: info.path };
-    document.getElementById('moveConfirmTitle').textContent = `確認移動至 (${col}, ${row})？`;
-    document.getElementById('moveConfirmFuel').textContent = `消耗燃料: ${info.cost}`;
-    document.getElementById('moveConfirmBar').classList.remove('hidden');
-    sound.sfx('click');
-    return;
-  }
-
-  // 若在 MOVE_CONFIRM 點選非可到達格，先隱藏確認條
-  document.getElementById('moveConfirmBar').classList.add('hidden');
-  document.getElementById('moveLegendPill').classList.add('hidden');
-  ui.pendingMove = null;
-
-  // 2. 若處於攻擊模式且點選可攻擊敵軍
-  if (ui.mode === 'ATTACK' && ui.selectedUnitId) {
-    const enemies = getFieldUnitsAt(col, row).filter(u => ui.attackable.has(u.uid));
-    if (enemies.length > 0) {
-      openCombatModal(ui.selectedUnitId, enemies[0].uid);
-      return;
+    // 自動選取第一位藍軍單位
+    const firstBlue = getActionableUnits('BLUE')[0];
+    if (firstBlue) {
+      ui.selectedCell = { col: firstBlue.col, row: firstBlue.row };
+      ui.selectedUnitId = firstBlue.uid;
+      updateInspector();
     }
   }
 
-  // 3. 一般點選格子
-  sound.sfx('click');
-  ui.selectedCell = { col, row };
-  ui.mode = 'IDLE';
-  ui.reachable.clear();
-  ui.attackRangeOverlay.clear();
-  ui.attackable.clear();
-// ... existing code ...
-      // 移動（顯示可移動範圍 + 外圍武器可攻擊範圍）
-      addActionBtn('🧭 移動', 'bg-sky-400 text-slate-900', () => {
-        if (ui.isAnimating) return;
-        ui.mode = 'MOVE';
-        ui.reachable = computeReachable(unit);
-        ui.attackRangeOverlay = computeOuterAttackRange(unit, ui.reachable);
-        ui.pendingMove = null;
-        ui.attackable.clear();
-        document.getElementById('moveConfirmBar').classList.add('hidden');
-        const legend = document.getElementById('moveLegendPill');
-        legend.classList.remove('hidden');
-        document.getElementById('moveLegendAtk').classList.toggle('hidden', ui.attackRangeOverlay.size === 0);
-        const hasNoMoveFire = getLoadout(unit).weaponIds.some(id => WEAPON_TABLE[id].tags.includes('NO_MOVE_FIRE'));
-        document.getElementById('moveLegendNote').classList.toggle('hidden', !hasNoMoveFire);
-        sound.sfx('click');
-      }, unit.movedThisTurn || unit.fuel <= 0 || ui.isAnimating);
-
-      // 攻擊
-      const targets = getAttackableTargets(unit);
-      addActionBtn(`⚔️ 攻擊 (${targets.size})`, 'bg-rose-500 text-white', () => {
-        if (ui.isAnimating) return;
-        ui.mode = 'ATTACK';
-        ui.attackable = targets;
-        ui.reachable.clear();
-        ui.attackRangeOverlay.clear();
-        document.getElementById('moveLegendPill').classList.add('hidden');
-        document.getElementById('moveConfirmBar').classList.add('hidden');
-        sound.sfx('click');
-      }, targets.size === 0 || ui.isAnimating);
-// ... existing code ...
-document.getElementById('btnCancelCombat').onclick = () => document.getElementById('combatModal').classList.add('hidden');
-document.getElementById('btnCancelCombat2').onclick = () => document.getElementById('combatModal').classList.add('hidden');
-document.getElementById('btnConfirmCombat').onclick = () => {
-  document.getElementById('combatModal').classList.add('hidden');
-  if (ui.pendingCombat) {
-    const { atkId, defId, weaponId } = ui.pendingCombat;
-    ui.pendingCombat = null;
-    executeCombat(atkId, defId, weaponId);
-  }
-};
-
-// 移動目的地確認〔確定〕／〔取消〕按鈕
-document.getElementById('btnConfirmMove').onclick = async () => {
-  if (!ui.pendingMove || ui.isAnimating) return;
-  const { unitId, col, row, cost, path } = ui.pendingMove;
-  const u = state.units[unitId];
-  ui.pendingMove = null;
-  ui.mode = 'IDLE';
-  ui.reachable.clear();
-  ui.attackRangeOverlay.clear();
-  document.getElementById('moveConfirmBar').classList.add('hidden');
-  document.getElementById('moveLegendPill').classList.add('hidden');
-
-  if (u) {
-    await animateMoveAlongPath(u, path, cost);
-    ui.selectedCell = { col, row };
+  /* =========================================================
+   * 18. 智慧鏡頭聚焦與全介面事件綁定
+   * ========================================================= */
+  function focusUnit(u, playSfx = true) {
+    if (!u) return;
+    if (playSfx) sound.sfx('click');
+    clearSelectionMode();
+    ui.selectedCell = { col: u.col, row: u.row };
     ui.selectedUnitId = u.uid;
-    updateHUD();
+
+    // 僅在目標單位超出目前鏡頭可視範圍時，才將鏡頭置中至該單位
+    const wrap = document.getElementById('canvasWrap');
+    const p = hexToPixel(u.col, u.row);
+    const screenPos = worldToScreen(p.x, p.y);
+    const marginX = Math.min(wrap.clientWidth * 0.25, Math.max(44, HEX_SIZE * ui.zoom * 1.3));
+    const marginY = Math.min(wrap.clientHeight * 0.25, Math.max(52, HEX_SIZE * ui.zoom * 1.3));
+    const isInsideView =
+      screenPos.x >= marginX &&
+      screenPos.x <= wrap.clientWidth - marginX &&
+      screenPos.y >= marginY &&
+      screenPos.y <= wrap.clientHeight - marginY;
+
+    if (!isInsideView) {
+      ui.camX = wrap.clientWidth / 2 - p.x * ui.zoom;
+      ui.camY = wrap.clientHeight / 2 - p.y * ui.zoom;
+    }
     updateInspector();
   }
-};
 
-document.getElementById('btnCancelMove').onclick = () => {
-  if (ui.isAnimating) return;
-  sound.sfx('click');
-  ui.pendingMove = null;
-  ui.mode = 'IDLE';
-  ui.reachable.clear();
-  ui.attackRangeOverlay.clear();
-  document.getElementById('moveConfirmBar').classList.add('hidden');
-  document.getElementById('moveLegendPill').classList.add('hidden');
-  // 回到上一動：重新聚焦該部隊並顯示其行動指令選單
-  if (ui.selectedUnitId && state.units[ui.selectedUnitId]) {
-    const u = state.units[ui.selectedUnitId];
-    ui.selectedCell = { col: u.col, row: u.row };
-  }
-  updateInspector();
-};
+  // 全域首次互動自動解鎖 Web Audio
+  const autoUnlockAudio = () => { sound.ensureContext(); };
+  window.addEventListener('pointerdown', autoUnlockAudio, { passive: true });
+  window.addEventListener('keydown', autoUnlockAudio, { passive: true });
 
-document.getElementById('btnZoomIn').onclick = () => { ui.camera.zoom = Math.min(1.8, ui.camera.zoom * 1.15); };
-// ... existing code ...
+  // 棋盤拖曳與點擊
+  canvas.addEventListener('pointerdown', (e) => {
+    sound.ensureContext();
+    ui.dragging = true;
+    ui.dragMoved = false;
+    ui.dragStartX = e.clientX;
+    ui.dragStartY = e.clientY;
+    ui.camStartX = ui.camX;
+    ui.camStartY = ui.camY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!ui.dragging) return;
+    const dx = e.clientX - ui.dragStartX;
+    const dy = e.clientY - ui.dragStartY;
+    if (Math.hypot(dx, dy) > 6) ui.dragMoved = true;
+    if (ui.dragMoved) {
+      ui.camX = ui.camStartX + dx;
+      ui.camY = ui.camStartY + dy;
+      positionMoveConfirmBar();
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!ui.dragging) return;
+    ui.dragging = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (!ui.dragMoved) {
+      const rect = canvas.getBoundingClientRect();
+      const hit = pickHexAtScreen(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) handleHexClick(hit.col, hit.row);
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const before = screenToWorld(sx, sy);
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    ui.zoom = Math.max(0.5, Math.min(1.8, ui.zoom * factor));
+    ui.camX = sx - before.x * ui.zoom;
+    ui.camY = sy - before.y * ui.zoom;
+    positionMoveConfirmBar();
+  }, { passive: false });
+
+  // 縮放按鈕
+  document.getElementById('btnZoomIn').onclick = () => {
+    sound.sfx('click');
+    const wrap = document.getElementById('canvasWrap');
+    const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
+    const before = screenToWorld(cx, cy);
+    ui.zoom = Math.min(1.8, ui.zoom * 1.15);
+    ui.camX = cx - before.x * ui.zoom;
+    ui.camY = cy - before.y * ui.zoom;
+    positionMoveConfirmBar();
+  };
+  document.getElementById('btnZoomOut').onclick = () => {
+    sound.sfx('click');
+    const wrap = document.getElementById('canvasWrap');
+    const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
+    const before = screenToWorld(cx, cy);
+    ui.zoom = Math.max(0.5, ui.zoom * 0.87);
+    ui.camX = cx - before.x * ui.zoom;
+    ui.camY = cy - before.y * ui.zoom;
+    positionMoveConfirmBar();
+  };
+  document.getElementById('btnCenterMap').onclick = () => { sound.sfx('click'); centerCamera(); };
+
+  // 頂部功能按鈕
+  document.getElementById('btnTutorial').onclick = () => openTutorialModal('basics');
+  document.getElementById('btnCloseTutorial').onclick = () => { sound.sfx('click'); document.getElementById('tutorialModal').classList.add('hidden'); };
+  document.getElementById('btnTutorialOk').onclick = () => { sound.sfx('confirm'); document.getElementById('tutorialModal').classList.add('hidden'); };
+  document.querySelectorAll('#tutTabs .tut-tab').forEach(btn => {
+    btn.onclick = () => openTutorialModal(btn.dataset.tab);
+  });
+
+  document.getElementById('btnIndOverlay').onclick = (e) => {
+    sound.sfx('click');
+    ui.showIndustrial = !ui.showIndustrial;
+    e.currentTarget.classList.toggle('active', ui.showIndustrial);
+  };
+
+  document.getElementById('btnToggleAI').onclick = (e) => {
+    sound.sfx('click');
+    ui.redIsAI = !ui.redIsAI;
+    e.currentTarget.textContent = ui.redIsAI ? '🤖 紅軍: AI' : '👥 紅軍: 2P';
+    addLog(`⚙️ 紅軍控制模式已切換為：${ui.redIsAI ? '電腦 AI' : '本機雙人對戰'}。`);
+    if (ui.redIsAI && state.activeFactionId === 'RED' && !ui.isAiThinking && !state.winner) {
+      runRedAI();
+    }
+    updateHUD();
+  };
+
+  // 音樂、音效與音量控制
+  document.getElementById('btnToggleBGM').onclick = (e) => {
+    const on = sound.toggleBGM();
+    e.currentTarget.classList.toggle('active', on);
+    e.currentTarget.textContent = on ? '🎵 BGM: 開' : '🔇 BGM: 關';
+    sound.sfx('click');
+  };
+
+  document.getElementById('btnToggleSFX').onclick = (e) => {
+    const on = sound.toggleSFX();
+    e.currentTarget.classList.toggle('active', on);
+    e.currentTarget.textContent = on ? '🔊 音效: 開' : '🔇 音效: 關';
+    if (on) sound.sfx('confirm');
+  };
+
+  document.getElementById('volSlider').addEventListener('input', (e) => {
+    sound.ensureContext();
+    const val = Number(e.target.value);
+    document.getElementById('volPct').textContent = `${val}%`;
+    sound.setVolume(val);
+  });
+
+  // 下一部隊（支援場上 + 建物內待出擊單位，智慧鏡頭）
+  document.getElementById('btnNextUnit').onclick = () => {
+    if (ui.isAnimating || ui.isAiThinking || state.winner) return;
+    const list = getActionableUnits(state.activeFactionId);
+    if (list.length === 0) return;
+    const curIdx = list.findIndex(u => u.uid === ui.selectedUnitId);
+    const nextUnit = list[(curIdx + 1) % list.length];
+    focusUnit(nextUnit, true);
+  };
+
+  document.getElementById('btnEndTurn').onclick = () => endCurrentTurn();
+
+  // 升級彈窗手動關閉
+  document.getElementById('btnCloseLevelUp').onclick = () => {
+    sound.sfx('confirm');
+    document.getElementById('levelUpModal').classList.add('hidden');
+    if (levelUpResolve) {
+      const r = levelUpResolve;
+      levelUpResolve = null;
+      r();
+    }
+  };
+
+  // 移動確認 / 取消
+  document.getElementById('btnConfirmMove').onclick = async () => {
+    if (!ui.pendingMove || ui.isAnimating) return;
+    const { unitId, col, row, cost, path } = ui.pendingMove;
+    const u = state.units[unitId];
+    sound.sfx('confirm');
+    clearSelectionMode();
+
+    if (u) {
+      await animateMoveAlongPath(u, path, cost);
+      ui.selectedCell = { col, row };
+
+      const cat = UNIT_CATALOG[u.catalogId];
+      const curCell = state.map[cellKey(col, row)];
+      const curT = TERRAIN_TABLE[curCell.terrainId];
+      const canCap = cat.traits.includes('CAPTURE') && curT.isBase && curCell.ownerId !== u.factionId;
+      const canAtk = getAttackableTargets(u, true).size > 0;
+      const canSup = hasAdjacentNeedyAlly(u);
+
+      if (canCap) {
+        ui.selectedUnitId = u.uid;
+        updateHUD();
+        updateInspector();
+        openCapturePrompt(u);
+      } else if (canGarrisonHere(u) && !canAtk && !canSup) {
+        ui.selectedUnitId = u.uid;
+        updateHUD();
+        updateInspector();
+        openGarrisonPrompt(u);
+      } else if (!hasAnyPostMoveAction(u)) {
+        u.hasActed = true;
+        sound.sfx('standby');
+        addLog(`⏸️ ${FACTION_META[u.factionId].name}${cat.name} 抵達 (${col},${row})，無其他行動自動待機。`);
+        afterUnitStandby();
+      } else {
+        ui.selectedUnitId = u.uid;
+        updateHUD();
+        updateInspector();
+      }
+    }
+  };
+
+  document.getElementById('btnCancelMove').onclick = () => {
+    sound.sfx('cancel');
+    clearSelectionMode();
+    updateInspector();
+  };
+
+  // 基地 / 戰鬥預測 / 重開一局 彈窗控制
+  document.getElementById('btnCloseBase').onclick = () => {
+    sound.sfx('click');
+    document.getElementById('baseModal').classList.add('hidden');
+  };
+
+  document.getElementById('btnCancelCombat').onclick = () => {
+    sound.sfx('cancel');
+    ui.pendingCombat = null;
+    document.getElementById('combatModal').classList.add('hidden');
+  };
+
+  document.getElementById('btnConfirmCombat').onclick = async () => {
+    if (!ui.pendingCombat) return;
+    const { atkId, defId, weaponId } = ui.pendingCombat;
+    ui.pendingCombat = null;
+    document.getElementById('combatModal').classList.add('hidden');
+    clearSelectionMode();
+    const atk = state.units[atkId];
+    const def = state.units[defId];
+    if (atk && def) {
+      await executeCombat(atk, def, weaponId);
+    }
+  };
+
+  document.getElementById('btnRestart').onclick = () => {
+    sound.sfx('click');
+    document.getElementById('restartModal').classList.remove('hidden');
+  };
+  document.getElementById('btnCancelRestart').onclick = () => {
+    sound.sfx('cancel');
+    document.getElementById('restartModal').classList.add('hidden');
+  };
+  document.getElementById('btnConfirmRestart').onclick = () => {
+    sound.sfx('confirm');
+    initNewGame();
+  };
+  document.getElementById('btnBannerAction').onclick = () => {
+    sound.sfx('confirm');
+    initNewGame();
+  };
+
+  /* =========================================================
+   * 19. 啟動初始化
+   * ========================================================= */
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    positionMoveConfirmBar();
+  });
+
+  window.onload = () => {
+    resizeCanvas();
+    initNewGame();
+    requestAnimationFrame(renderLoop);
+  };
+})();
+</script>
+</body>
+</html>
