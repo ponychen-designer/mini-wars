@@ -84,6 +84,9 @@
     .hud-group {
       display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
     }
+    .hud-sub {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+    }
     .faction-badge {
       padding: 4px 12px; border-radius: 10px;
       border: 2.5px solid var(--ink-dark);
@@ -425,44 +428,89 @@
       .top-hud {
         flex-direction: column;
         align-items: stretch;
-        gap: 5px;
-        padding: 6px 8px;
-        padding-top: max(6px, env(safe-area-inset-top));
+        gap: 4px;
+        padding: 5px 6px;
+        padding-top: max(5px, env(safe-area-inset-top));
         border-bottom-width: 3px;
       }
+      .hud-long { display: none; }
+
       .hud-group {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        gap: 5px;
-        padding-bottom: 1px;
+        flex-wrap: wrap;
+        overflow-x: visible;
+        gap: 4px;
+        padding-bottom: 0;
       }
-      .hud-group::-webkit-scrollbar { display: none; }
+
+      /* 第一列：陣營、回合與三元資源（全顯示、不截斷） */
+      .hud-status {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+
+      .hud-controls {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+      }
+
+      /* 第二列：核心戰術操作鍵（等比鋪滿、好點擊） */
+      .hud-primary {
+        order: -1;
+        display: grid;
+        grid-template-columns: 1.28fr 1fr 1fr 0.96fr;
+        gap: 4px;
+        width: 100%;
+      }
+      .hud-primary .hud-btn {
+        width: 100%;
+        padding: 5px 4px;
+        font-size: 11px;
+      }
+
+      /* 第三列：教學、存檔與完整音樂音效控制（全顯示、免橫滑） */
+      .hud-utility {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+      }
+      .hud-utility .hud-btn {
+        padding: 4px 7px;
+        font-size: 11px;
+      }
 
       .faction-badge {
-        padding: 3px 9px; font-size: 12.5px; flex-shrink: 0;
+        padding: 3px 7px; font-size: 11px; flex-shrink: 0;
         box-shadow: 0 2px 0 var(--ink-dark);
       }
       .res-chip {
-        padding: 3px 7px; font-size: 11.5px; flex-shrink: 0;
+        padding: 3px 6px; font-size: 11px; flex-shrink: 0; gap: 3px;
       }
       .hud-btn {
-        padding: 5px 9px; font-size: 12px; flex-shrink: 0;
+        padding: 4px 7px; font-size: 11px; flex-shrink: 0;
         box-shadow: 0 2px 0 var(--ink-dark);
       }
       .hud-btn.end-turn {
-        padding: 5px 10px; font-size: 12px;
+        padding: 5px 4px; font-size: 11px;
       }
-      /* 手機版將高頻操作鍵優先排在列首，無需滑動即可直接點擊 */
+      /* 手機版將高頻操作鍵優先排在第二列最左側 */
       #btnNextUnit { order: -2; }
       #btnEndTurn { order: -1; }
 
       .audio-bar {
-        flex-shrink: 0; padding: 2px 6px; gap: 4px;
+        flex: 1 1 165px;
+        min-width: 0;
+        padding: 2px 5px; gap: 4px;
+        justify-content: space-between;
       }
-      .audio-bar .aw-btn { padding: 3px 6px; font-size: 11px; }
-      .audio-bar input[type="range"] { width: 52px; }
+      .audio-bar .aw-btn { padding: 3px 6px; font-size: 10.5px; flex-shrink: 0; }
+      .audio-bar input[type="range"] { flex: 1; min-width: 48px; width: 100%; }
 
       .main-area {
         flex-direction: column;
@@ -576,29 +624,33 @@
 <div id="app">
   <!-- 頂部 HUD -->
   <header class="top-hud">
-    <div class="hud-group">
-      <div id="factionBadge" class="faction-badge" style="background:var(--blue-main);">🔵 藍軍回合</div>
-      <div id="turnBadge" class="res-chip">⏱️ 第 1 / 30 回合</div>
+    <div class="hud-group hud-status">
+      <div id="factionBadge" class="faction-badge" style="background:var(--blue-main);">🔵 藍軍<span class="hud-long">回合</span></div>
+      <div id="turnBadge" class="res-chip">⏱️ <span class="hud-long">第 </span>1/30<span class="hud-long"> 回合</span></div>
       <div id="fundsChip" class="res-chip" title="軍資金（累積制，生產與補充用）">💰 2,000</div>
       <div id="fuelChip" class="res-chip" title="儲備燃料（每回合重置，供據點補給）">⛽ 100</div>
-      <div id="indChip" class="res-chip" title="工業力（決定距離首都可生產的基地半徑）">🏭 工業力 5</div>
+      <div id="indChip" class="res-chip" title="工業力（決定距離首都可生產的基地半徑）">🏭 工業<span class="hud-long">力</span> 5</div>
       <div id="unitCountChip" class="res-chip">🎖️ 0/20</div>
     </div>
 
-    <div class="hud-group">
-      <button id="btnTutorial" class="aw-btn hud-btn" style="background:#fef9c3;">📖 教學說明</button>
-      <button id="btnSaveLoad" class="aw-btn hud-btn" style="background:#dcfce7;">💾 存檔/讀檔</button>
-      <button id="btnIndOverlay" class="aw-btn hud-btn">📡 工業半徑</button>
-      <button id="btnToggleAI" class="aw-btn hud-btn">🤖 紅軍: AI</button>
+    <div class="hud-group hud-controls">
+      <div class="hud-sub hud-utility">
+        <button id="btnTutorial" class="aw-btn hud-btn" style="background:#fef9c3;">📖 教學<span class="hud-long">說明</span></button>
+        <button id="btnSaveLoad" class="aw-btn hud-btn" style="background:#dcfce7;">💾 存檔<span class="hud-long">/讀檔</span></button>
 
-      <div class="audio-bar" title="音樂與音效控制">
-        <button id="btnBgm" class="aw-btn" style="background:#dbeafe;">🎵 BGM</button>
-        <button id="btnSfx" class="aw-btn" style="background:#dcfce7;">🔊 音效</button>
-        <input id="volSlider" type="range" min="0" max="100" value="55" />
+        <div class="audio-bar" title="音樂與音效控制">
+          <button id="btnBgm" class="aw-btn" style="background:#dbeafe;">🎵 BGM</button>
+          <button id="btnSfx" class="aw-btn" style="background:#dcfce7;">🔊 音效</button>
+          <input id="volSlider" type="range" min="0" max="100" value="55" />
+        </div>
       </div>
 
-      <button id="btnNextUnit" class="aw-btn hud-btn" style="background:#e0f2fe;">⏭️ 下一部隊</button>
-      <button id="btnEndTurn" class="aw-btn hud-btn end-turn">⏭️ 結束回合</button>
+      <div class="hud-sub hud-primary">
+        <button id="btnIndOverlay" class="aw-btn hud-btn">📡 工業半徑</button>
+        <button id="btnToggleAI" class="aw-btn hud-btn">🤖 紅軍:AI</button>
+        <button id="btnNextUnit" class="aw-btn hud-btn" style="background:#e0f2fe;">🧭 下一部隊</button>
+        <button id="btnEndTurn" class="aw-btn hud-btn end-turn">🏁 結束回合</button>
+      </div>
     </div>
   </header>
 
@@ -631,7 +683,7 @@
       </div>
     </div>
 
-    <aside class="sidebar" id="sidebarPanel">
+    <aside class="sidebar mobile-collapsed" id="sidebarPanel">
       <div id="mobileDrawerBar" class="mobile-drawer-bar" title="點擊展開或收合戰術資訊面板">
         <div id="mobileDrawerSummary" class="mobile-drawer-summary">📍 點擊棋盤檢視地形與部隊</div>
         <div class="mobile-drawer-actions">
@@ -1336,21 +1388,23 @@
     const minX = -HEX_SIZE * SQRT3 * 0.5;
     const maxX = HEX_SIZE * SQRT3 * (GRID_W - 0.5) + HEX_SIZE * SQRT3 * 0.5;
     const minY = -HEX_SIZE;
-    const maxY = HEX_SIZE * 1.5 * (GRID_H - 1) + HEX_SIZE + 12;
+    const maxY = HEX_SIZE * 1.5 * (GRID_H - 1) + HEX_SIZE + 6;
     const mapW = maxX - minX;
     const mapH = maxY - minY;
 
     const mobile = isMobileViewport();
-    const padX = mobile ? 14 : 36;
-    const padTop = mobile ? 48 : 58;
-    const padBottom = mobile ? 32 : 26;
-    const fitZoom = Math.min((w - padX * 2) / mapW, (h - padTop - padBottom) / mapH);
-    ui.zoom = Math.max(0.32, Math.min(1.15, fitZoom));
+    const padX = mobile ? 8 : 22;
+    const padTop = mobile ? 46 : 52;
+    const padBottom = mobile ? 46 : 22;
+    const availW = Math.max(80, w - padX * 2);
+    const availH = Math.max(80, h - padTop - padBottom);
+    const fitZoom = Math.min(availW / mapW, availH / mapH);
+    ui.zoom = Math.max(0.32, Math.min(1.45, fitZoom));
 
     const centerWorldX = (minX + maxX) / 2;
     const centerWorldY = (minY + maxY) / 2;
     ui.camX = w / 2 - centerWorldX * ui.zoom;
-    ui.camY = padTop + (h - padTop - padBottom) / 2 - centerWorldY * ui.zoom;
+    ui.camY = padTop + availH / 2 - centerWorldY * ui.zoom;
   }
 
   /* =========================================================
@@ -2321,7 +2375,7 @@
       const btn = document.createElement('button');
       btn.className = 'aw-btn';
       btn.style.cssText = 'background:#fb923c;color:#fff;padding:4px 10px;font-size:12px;';
-      btn.textContent = '⏭️ 結束回合';
+      btn.textContent = '🏁 結束回合';
       btn.onclick = () => endCurrentTurn();
       div.appendChild(btn);
     } else {
@@ -2498,12 +2552,12 @@
   }
 
   // 優化：除非目標在鏡頭外才置中；點到我方未行動單位自動進入移動模式
-  function focusUnit(unit, forceCenter = false) {
+  function focusUnit(unit, forceCenter = false, allowAutoPan = true) {
     if (!unit) return;
     clearSelectionMode();
     ui.selectedCell = { col: unit.col, row: unit.row };
     ui.selectedUnitId = unit.uid;
-    if (forceCenter || !isUnitInViewport(unit.col, unit.row)) {
+    if (forceCenter || (allowAutoPan && !isUnitInViewport(unit.col, unit.row))) {
       const wrap = document.getElementById('canvasWrap');
       const p = hexToPixel(unit.col, unit.row);
       ui.camX = wrap.clientWidth / 2 - p.x * ui.zoom;
@@ -3201,20 +3255,20 @@
     const actionable = getActionableUnits(state.activeFactionId);
 
     const fBadge = document.getElementById('factionBadge');
-    fBadge.textContent = `${fm.icon} ${fm.name}回合`;
+    fBadge.innerHTML = `${fm.icon} ${fm.name}<span class="hud-long">回合</span>`;
     fBadge.style.background = fm.main;
 
-    document.getElementById('turnBadge').textContent = `⏱️ 第 ${state.turn} / ${state.maxTurns} 回合`;
+    document.getElementById('turnBadge').innerHTML = `⏱️ <span class="hud-long">第 </span>${state.turn}/${state.maxTurns}<span class="hud-long"> 回合</span>`;
     document.getElementById('fundsChip').textContent = `💰 ${fac.funds.toLocaleString()}`;
     document.getElementById('fuelChip').textContent = `⛽ ${fac.fuelReserve}`;
-    document.getElementById('indChip').textContent = `🏭 工業力 ${fac.industrialPower}`;
+    document.getElementById('indChip').innerHTML = `🏭 工業<span class="hud-long">力</span> ${fac.industrialPower}`;
     document.getElementById('unitCountChip').textContent = `🎖️ ${units.length}/${fac.unitLimit}`;
 
     const allDone = actionable.length === 0 && !state.winner && !(state.activeFactionId === 'RED' && ui.redIsAI);
     const btnNext = document.getElementById('btnNextUnit');
     const btnEnd = document.getElementById('btnEndTurn');
     btnNext.disabled = actionable.length === 0 || ui.isAiThinking;
-    btnNext.textContent = actionable.length > 0 ? `⏭️ 下一部隊 (${actionable.length})` : '⏭️ 下一部隊 (0)';
+    btnNext.textContent = actionable.length > 0 ? `🧭 下一部隊 (${actionable.length})` : '🧭 下一部隊 (0)';
     btnEnd.classList.toggle('pulse-glow', allDone);
   }
 
@@ -4482,7 +4536,11 @@
     ui.camX = cx - before.x * ui.zoom;
     ui.camY = cy - before.y * ui.zoom;
   };
-  document.getElementById('btnCenterMap').onclick = () => { sound.sfx('click'); centerCamera(); };
+  document.getElementById('btnCenterMap').onclick = () => {
+    sound.sfx('click');
+    resizeCanvas();
+    centerCamera();
+  };
 
   // 手機版底部資訊抽屜收合切換
   document.getElementById('mobileDrawerBar').onclick = () => {
@@ -4506,7 +4564,7 @@
   document.getElementById('btnToggleAI').onclick = (e) => {
     sound.sfx('click');
     ui.redIsAI = !ui.redIsAI;
-    e.currentTarget.textContent = ui.redIsAI ? '🤖 紅軍: AI' : '👥 紅軍: 2P';
+    e.currentTarget.textContent = ui.redIsAI ? '🤖 紅軍:AI' : '👥 紅軍:2P';
     if (ui.redIsAI && state.activeFactionId === 'RED' && !state.winner && !ui.isAiThinking) {
       runRedAI();
     }
@@ -4665,7 +4723,9 @@
     for (const s of SAVE_SLOTS) {
       if (readSlotData(s)) count++;
     }
-    btn.textContent = count > 0 ? `💾 存檔/讀檔 (${count}/3)` : '💾 存檔/讀檔';
+    btn.innerHTML = count > 0
+      ? `💾 存檔<span class="hud-long">/讀檔</span> (${count}/3)`
+      : '💾 存檔<span class="hud-long">/讀檔</span>';
   }
 
   function showSaveToast(msg, isWarn = false) {
@@ -4744,7 +4804,7 @@
     ui.endTurnPromptedTurn = data.endTurnPromptedTurn || null;
 
     // 同步介面元件
-    document.getElementById('btnToggleAI').textContent = ui.redIsAI ? '🤖 紅軍: AI' : '👥 紅軍: 2P';
+    document.getElementById('btnToggleAI').textContent = ui.redIsAI ? '🤖 紅軍:AI' : '👥 紅軍:2P';
     document.getElementById('btnIndOverlay').classList.toggle('active-toggle', ui.showIndustrialOverlay);
     document.getElementById('mapSeedBadge').textContent = `🗺️ ${state.sectorName}`;
 
@@ -4773,8 +4833,12 @@
       setTimeout(() => runRedAI(), 650);
     } else {
       const firstReady = getActionableUnits(state.activeFactionId)[0];
-      if (firstReady) focusUnit(firstReady, false);
+      if (firstReady) focusUnit(firstReady, false, false);
     }
+    requestAnimationFrame(() => {
+      resizeCanvas();
+      centerCamera();
+    });
   }
 
   function deleteGameSlot(slot) {
@@ -4999,8 +5063,13 @@
 
     const firstBlue = getActionableUnits('BLUE')[0];
     if (firstBlue) {
-      focusUnit(firstBlue, false);
+      focusUnit(firstBlue, false, false);
     }
+
+    requestAnimationFrame(() => {
+      resizeCanvas();
+      centerCamera();
+    });
   }
 
   window.onload = () => {
