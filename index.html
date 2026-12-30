@@ -562,6 +562,9 @@
       .sidebar.mobile-collapsed {
         height: calc(48px + env(safe-area-inset-bottom));
       }
+      .sidebar.no-transition {
+        transition: none !important;
+      }
 
       .mobile-drawer-bar {
         display: flex;
@@ -629,7 +632,7 @@
       <div id="turnBadge" class="res-chip">⏱️ <span class="hud-long">第 </span>1/30<span class="hud-long"> 回合</span></div>
       <div id="fundsChip" class="res-chip" title="軍資金（累積制，生產與補充用）">💰 2,000</div>
       <div id="fuelChip" class="res-chip" title="儲備燃料（每回合重置，供據點補給）">⛽ 100</div>
-      <div id="indChip" class="res-chip" title="工業力（決定距離首都可生產的基地半徑）">🏭 工業<span class="hud-long">力</span> 5</div>
+      <div id="indChip" class="res-chip" title="工業力（決定距離首都可生產的基地半徑）">🏭 5</div>
       <div id="unitCountChip" class="res-chip">🎖️ 0/20</div>
     </div>
 
@@ -1277,18 +1280,30 @@
     isAiThinking: false,
     isAnimating: false,
     endTurnPromptedTurn: null,
-    mobileDrawerCollapsed: true
+    mobileDrawerCollapsed: true,
+    userAdjustedCam: false
   };
+
+  let initCenterTimers = [];
+
+  function clearInitCenterTimers() {
+    for (const id of initCenterTimers) clearTimeout(id);
+    initCenterTimers = [];
+  }
 
   function isMobileViewport() {
     return window.innerWidth <= 900;
   }
 
-  function setMobileDrawerCollapsed(collapsed, shouldResize = true) {
+  function setMobileDrawerCollapsed(collapsed, shouldResize = true, instant = false) {
     ui.mobileDrawerCollapsed = collapsed;
     const panel = document.getElementById('sidebarPanel');
     const toggleBtn = document.getElementById('btnToggleDrawer');
     if (!panel || !toggleBtn) return;
+
+    if (instant) {
+      panel.classList.add('no-transition');
+    }
 
     if (isMobileViewport()) {
       panel.classList.toggle('mobile-collapsed', collapsed);
@@ -1297,9 +1312,15 @@
       panel.classList.remove('mobile-collapsed');
     }
 
+    if (instant) {
+      // 強制瀏覽器立刻完成排版重算，確保 canvasWrap 取得最終全高
+      void panel.offsetHeight;
+      panel.classList.remove('no-transition');
+    }
+
     if (shouldResize) {
       resizeCanvas();
-      setTimeout(() => resizeCanvas(), 220);
+      if (!instant) setTimeout(() => resizeCanvas(), 220);
     }
   }
 
@@ -1388,23 +1409,38 @@
     const minX = -HEX_SIZE * SQRT3 * 0.5;
     const maxX = HEX_SIZE * SQRT3 * (GRID_W - 0.5) + HEX_SIZE * SQRT3 * 0.5;
     const minY = -HEX_SIZE;
-    const maxY = HEX_SIZE * 1.5 * (GRID_H - 1) + HEX_SIZE + 6;
+    const maxY = HEX_SIZE * 1.5 * (GRID_H - 1) + HEX_SIZE + 5;
     const mapW = maxX - minX;
     const mapH = maxY - minY;
 
     const mobile = isMobileViewport();
-    const padX = mobile ? 8 : 22;
-    const padTop = mobile ? 46 : 52;
-    const padBottom = mobile ? 46 : 22;
+    const padX = mobile ? 4 : 18;
+    const padTop = mobile ? 46 : 48;
+    const padBottom = mobile ? 46 : 18;
     const availW = Math.max(80, w - padX * 2);
     const availH = Math.max(80, h - padTop - padBottom);
     const fitZoom = Math.min(availW / mapW, availH / mapH);
-    ui.zoom = Math.max(0.32, Math.min(1.45, fitZoom));
+    ui.zoom = Math.max(0.32, Math.min(1.6, fitZoom));
 
     const centerWorldX = (minX + maxX) / 2;
     const centerWorldY = (minY + maxY) / 2;
     ui.camX = w / 2 - centerWorldX * ui.zoom;
     ui.camY = padTop + availH / 2 - centerWorldY * ui.zoom;
+  }
+
+  function scheduleCameraRecenter() {
+    clearInitCenterTimers();
+    const applyFit = () => {
+      if (ui.userAdjustedCam || ui.isDragging || ui.isAnimating) return;
+      resizeCanvas();
+      centerCamera();
+    };
+    requestAnimationFrame(() => {
+      applyFit();
+      requestAnimationFrame(applyFit);
+    });
+    initCenterTimers.push(setTimeout(applyFit, 120));
+    initCenterTimers.push(setTimeout(applyFit, 260));
   }
 
   /* =========================================================
@@ -1431,7 +1467,8 @@
       for (const n of getNeighbors(cur.col, cur.row)) {
         const k = cellKey(n.col, n.row);
         if (visited.has(k)) continue;
-        if (map[k].terrainId === 'mountain') continue;
+        const cell = map[k];
+        if (!cell || TERRAIN_TABLE[cell.terrainId].moveCost.FOOT === null) continue;
         visited.add(k);
         queue.push(n);
       }
@@ -1439,9 +1476,17 @@
     return false;
   }
 
+  const SPAWN_PRESETS = [
+    { id: 'TL_BR', label: '左上 ➔ 右下', blue: { col: 1, row: 1 }, red: { col: GRID_W - 2, row: GRID_H - 2 } },
+    { id: 'BL_TR', label: '左下 ➔ 右上', blue: { col: 1, row: GRID_H - 2 }, red: { col: GRID_W - 2, row: 1 } },
+    { id: 'TR_BL', label: '右上 ➔ 左下', blue: { col: GRID_W - 2, row: 1 }, red: { col: 1, row: GRID_H - 2 } },
+    { id: 'BR_TL', label: '右下 ➔ 左上', blue: { col: GRID_W - 2, row: GRID_H - 2 }, red: { col: 1, row: 1 } }
+  ];
+
   function generateBalancedRandomMap() {
-    const blueCap = { col: 1, row: 1 };
-    const redCap = { col: GRID_W - 2, row: GRID_H - 2 };
+    const preset = SPAWN_PRESETS[Math.floor(Math.random() * SPAWN_PRESETS.length)];
+    const blueCap = { col: preset.blue.col, row: preset.blue.row };
+    const redCap = { col: preset.red.col, row: preset.red.row };
     const sym = (c, r) => ({ col: GRID_W - 1 - c, row: GRID_H - 1 - r });
 
     for (let attempt = 0; attempt < 25; attempt++) {
@@ -1548,7 +1593,7 @@
         const pfx = SECTOR_PREFIXES[Math.floor(Math.random() * SECTOR_PREFIXES.length)];
         const sfx = SECTOR_SUFFIXES[Math.floor(Math.random() * SECTOR_SUFFIXES.length)];
         const num = Math.floor(100 + Math.random() * 900);
-        return { map, blueCap, redCap, sectorName: `${pfx}${sfx} #${num}` };
+        return { map, blueCap, redCap, spawnLabel: preset.label, sectorName: `${pfx}${sfx} #${num}` };
       }
     }
 
@@ -1556,9 +1601,9 @@
     for (let r = 0; r < GRID_H; r++) {
       for (let c = 0; c < GRID_W; c++) fallback[cellKey(c, r)] = makeCell(c, r, 'plain', null);
     }
-    fallback[cellKey(1, 1)] = makeCell(1, 1, 'capital', 'BLUE');
-    fallback[cellKey(10, 10)] = makeCell(10, 10, 'capital', 'RED');
-    return { map: fallback, blueCap, redCap, sectorName: '標準演習島 #001' };
+    fallback[cellKey(blueCap.col, blueCap.row)] = makeCell(blueCap.col, blueCap.row, 'capital', 'BLUE');
+    fallback[cellKey(redCap.col, redCap.row)] = makeCell(redCap.col, redCap.row, 'capital', 'RED');
+    return { map: fallback, blueCap, redCap, spawnLabel: preset.label, sectorName: '標準演習島 #001' };
   }
 
   /* =========================================================
@@ -2646,7 +2691,7 @@
     return Math.ceil(captureHp / Math.max(1, unitHp));
   }
 
-  async function handleMoveDestinationSelect(unit, info) {
+  function handleMoveDestinationSelect(unit, info) {
     if (!unit || ui.isAnimating) return;
     const stayedInPlace = !unit.isGarrisoned && info.col === unit.col && info.row === unit.row;
 
@@ -2654,6 +2699,8 @@
       unitId: unit.uid,
       col: unit.col,
       row: unit.row,
+      destCol: info.col,
+      destRow: info.row,
       fuel: unit.fuel,
       isGarrisoned: unit.isGarrisoned,
       hasMoved: unit.hasMoved,
@@ -2665,14 +2712,10 @@
 
     clearSelectionMode();
     ui.pendingPreviewPath = info.path;
+    sound.sfx('click');
 
-    if (!stayedInPlace) {
-      await animateMoveAlongPath(unit, info.path, info.cost);
-    } else {
-      sound.sfx('click');
-    }
-
-    ui.selectedCell = { col: unit.col, row: unit.row };
+    // 尚未按下「確定移動」前不移動單位也不播放位移動畫，僅顯示預期路徑與目的格確認視窗
+    ui.selectedCell = { col: info.col, row: info.row };
     ui.selectedUnitId = unit.uid;
     updateHUD();
     updateInspector();
@@ -2683,8 +2726,26 @@
     const cat = UNIT_CATALOG[unit.catalogId];
     const lo = getLoadout(unit);
     const displaced = !snap.stayedInPlace;
-    const acts = getAvailableActionsAtCurrentPos(unit, displaced);
 
+    // 暫時以目的地座標試算接續行動，確保不提前異動單位實際位置
+    const origCol = unit.col, origRow = unit.row, origGar = unit.isGarrisoned;
+    const origCell = origGar ? state.map[cellKey(origCol, origRow)] : null;
+    const origGarIdx = origCell ? origCell.garrisonIds.indexOf(unit.uid) : -1;
+    let acts;
+    try {
+      if (origCell && origGarIdx !== -1) origCell.garrisonIds.splice(origGarIdx, 1);
+      unit.col = snap.destCol;
+      unit.row = snap.destRow;
+      unit.isGarrisoned = false;
+      acts = getAvailableActionsAtCurrentPos(unit, displaced);
+    } finally {
+      unit.col = origCol;
+      unit.row = origRow;
+      unit.isGarrisoned = origGar;
+      if (origCell && origGarIdx !== -1) origCell.garrisonIds.splice(origGarIdx, 0, unit.uid);
+    }
+
+    const previewFuelLeft = Math.max(0, unit.fuel - snap.cost);
     const previewTags = [];
     if (acts.canAtk) previewTags.push(`⚔️ 可攻擊 ${acts.targets.size} 個敵軍`);
     if (acts.canCapture) {
@@ -2702,8 +2763,8 @@
       ? `📍 ${cat.name} 確定留在原地？`
       : `🧭 ${cat.name} 確定移動至此位置？`;
     document.getElementById('mcDesc').innerHTML =
-      `位置：<b>${acts.terrain.name} (${unit.col}, ${unit.row})</b>（地形防禦 +${acts.terrain.defenseBonus}）<br>` +
-      `燃料消耗：<b>${snap.cost === 0 ? '0（原地待命）' : `-${snap.cost}`}</b>（剩餘 <b>${unit.fuel}/${lo.maxFuel}</b>）<br>` +
+      `位置：<b>${acts.terrain.name} (${snap.destCol}, ${snap.destRow})</b>（地形防禦 +${acts.terrain.defenseBonus}）<br>` +
+      `燃料消耗：<b>${snap.cost === 0 ? '0（原地待命）' : `-${snap.cost}`}</b>（剩餘 <b>${previewFuelLeft}/${lo.maxFuel}</b>）<br>` +
       `${nextHint}`;
 
     document.getElementById('btnConfirmMove').textContent = snap.stayedInPlace ? '✓ 確定留在原地' : '✓ 確定移動';
@@ -2720,29 +2781,16 @@
     const unit = state.units[snap.unitId];
     if (!unit) return;
 
-    unit.col = snap.col;
-    unit.row = snap.row;
-    unit.fuel = snap.fuel;
-    unit.hasMoved = snap.hasMoved;
-    unit.displacedThisTurn = snap.displacedThisTurn;
-
-    if (snap.isGarrisoned) {
-      unit.isGarrisoned = true;
-      const originCell = state.map[cellKey(snap.col, snap.row)];
-      if (originCell && !originCell.garrisonIds.includes(unit.uid)) {
-        originCell.garrisonIds.push(unit.uid);
-      }
-    }
-
     sound.sfx('cancel');
-    ui.selectedCell = { col: unit.col, row: unit.row };
+    ui.selectedCell = { col: snap.col, row: snap.row };
     ui.selectedUnitId = unit.uid;
     updateHUD();
     updateInspector();
     enterMoveMode(unit, true);
   }
 
-  function confirmPendingMove() {
+  async function confirmPendingMove() {
+    if (ui.isAnimating) return;
     document.getElementById('moveConfirmModal').classList.add('hidden');
     const snap = ui.moveOriginSnapshot;
     ui.moveOriginSnapshot = null;
@@ -2752,9 +2800,16 @@
     const unit = state.units[snap.unitId];
     if (!unit) return;
 
+    sound.sfx('confirm');
+
+    if (!snap.stayedInPlace) {
+      await animateMoveAlongPath(unit, snap.path, snap.cost);
+    }
+
     unit.hasMoved = true;
     unit.displacedThisTurn = !snap.stayedInPlace;
-    sound.sfx('confirm');
+    ui.selectedCell = { col: unit.col, row: unit.row };
+    ui.selectedUnitId = unit.uid;
     updateHUD();
     updateInspector();
 
@@ -3261,7 +3316,7 @@
     document.getElementById('turnBadge').innerHTML = `⏱️ <span class="hud-long">第 </span>${state.turn}/${state.maxTurns}<span class="hud-long"> 回合</span>`;
     document.getElementById('fundsChip').textContent = `💰 ${fac.funds.toLocaleString()}`;
     document.getElementById('fuelChip').textContent = `⛽ ${fac.fuelReserve}`;
-    document.getElementById('indChip').innerHTML = `🏭 工業<span class="hud-long">力</span> ${fac.industrialPower}`;
+    document.getElementById('indChip').textContent = `🏭 ${fac.industrialPower}`;
     document.getElementById('unitCountChip').textContent = `🎖️ ${units.length}/${fac.unitLimit}`;
 
     const allDone = actionable.length === 0 && !state.winner && !(state.activeFactionId === 'RED' && ui.redIsAI);
@@ -4230,19 +4285,38 @@
       ctx.restore();
     } else if (ui.pendingPreviewPath && ui.pendingPreviewPath.length > 1) {
       ctx.save();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 7;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      const pts = ui.pendingPreviewPath.map(pt => hexToPixel(pt.col, pt.row));
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.lineWidth = 8.5;
       ctx.beginPath();
-      ui.pendingPreviewPath.forEach((pt, idx) => {
-        const px = hexToPixel(pt.col, pt.row);
+      pts.forEach((px, idx) => {
         if (idx === 0) ctx.moveTo(px.x, px.y);
         else ctx.lineTo(px.x, px.y);
       });
       ctx.stroke();
+
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4.5;
+      ctx.setLineDash([10, 6]);
+      ctx.lineDashOffset = -(now / 32);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const prevP = pts[pts.length - 2];
+      const destP = pts[pts.length - 1];
+      const ang = Math.atan2(destP.y - prevP.y, destP.x - prevP.x);
+      ctx.fillStyle = '#fde047';
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(destP.x, destP.y);
+      ctx.lineTo(destP.x - Math.cos(ang - 0.52) * 14, destP.y - Math.sin(ang - 0.52) * 14);
+      ctx.lineTo(destP.x - Math.cos(ang + 0.52) * 14, destP.y - Math.sin(ang + 0.52) * 14);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
@@ -4463,6 +4537,7 @@
       ui.zoom = Math.max(0.32, Math.min(1.8, pinchStartZoom * (dist / pinchStartDist)));
       ui.camX = midX - before.x * ui.zoom;
       ui.camY = midY - before.y * ui.zoom;
+      ui.userAdjustedCam = true;
       return;
     }
 
@@ -4472,6 +4547,7 @@
       if (ui.movedDuringDrag) {
         ui.camX = e.clientX - ui.dragStart.x;
         ui.camY = e.clientY - ui.dragStart.y;
+        ui.userAdjustedCam = true;
       }
     } else if (activePointers.size === 0) {
       const wpos = screenToWorld(sx, sy);
@@ -4515,6 +4591,7 @@
     ui.zoom = Math.max(0.32, Math.min(1.8, ui.zoom * factor));
     ui.camX = sx - before.x * ui.zoom;
     ui.camY = sy - before.y * ui.zoom;
+    ui.userAdjustedCam = true;
   }, { passive: false });
 
   // 按鈕事件綁定
@@ -4526,6 +4603,7 @@
     ui.zoom = Math.min(1.8, ui.zoom * 1.15);
     ui.camX = cx - before.x * ui.zoom;
     ui.camY = cy - before.y * ui.zoom;
+    ui.userAdjustedCam = true;
   };
   document.getElementById('btnZoomOut').onclick = () => {
     sound.sfx('click');
@@ -4535,9 +4613,11 @@
     ui.zoom = Math.max(0.32, ui.zoom * 0.87);
     ui.camX = cx - before.x * ui.zoom;
     ui.camY = cy - before.y * ui.zoom;
+    ui.userAdjustedCam = true;
   };
   document.getElementById('btnCenterMap').onclick = () => {
     sound.sfx('click');
+    ui.userAdjustedCam = false;
     resizeCanvas();
     centerCamera();
   };
@@ -4820,6 +4900,8 @@
 
     sound.setTheme(state.activeFactionId);
     sound.sfx('confirm');
+    ui.userAdjustedCam = false;
+    setMobileDrawerCollapsed(isMobileViewport(), false, true);
     resizeCanvas();
     centerCamera();
     updateHUD();
@@ -4835,10 +4917,7 @@
       const firstReady = getActionableUnits(state.activeFactionId)[0];
       if (firstReady) focusUnit(firstReady, false, false);
     }
-    requestAnimationFrame(() => {
-      resizeCanvas();
-      centerCamera();
-    });
+    scheduleCameraRecenter();
   }
 
   function deleteGameSlot(slot) {
@@ -5013,6 +5092,8 @@
     ui.movingAnim = null;
     ui.moveOriginSnapshot = null;
     ui.resupplyFx = [];
+    ui.userAdjustedCam = false;
+    clearInitCenterTimers();
     clearSelectionMode();
     document.getElementById('saveLoadModal').classList.add('hidden');
     document.getElementById('moveConfirmModal').classList.add('hidden');
@@ -5022,6 +5103,9 @@
     document.getElementById('logBox').innerHTML = '';
     document.getElementById('bannerOverlay').classList.add('hidden');
     updateSaveButtonBadge();
+
+    // 重開一局時立即無過渡動畫收合手機底部抽屜，確保圖版計算取得完整滿屏高度
+    setMobileDrawerCollapsed(isMobileViewport(), false, true);
 
     const gen = generateBalancedRandomMap();
     document.getElementById('mapSeedBadge').textContent = `🗺️ ${gen.sectorName}`;
@@ -5058,7 +5142,7 @@
 
     resizeCanvas();
     centerCamera();
-    addLog(`🎲 已生成平衡隨機戰區【${gen.sectorName}】！佔領工廠解鎖空軍基地，並奪取敵軍首都！`);
+    addLog(`🎲 已生成平衡隨機戰區【${gen.sectorName}】（藍／紅配置：${gen.spawnLabel}）！佔領工廠解鎖空軍基地，並奪取敵軍首都！`);
     beginFactionTurn('BLUE');
 
     const firstBlue = getActionableUnits('BLUE')[0];
@@ -5066,14 +5150,11 @@
       focusUnit(firstBlue, false, false);
     }
 
-    requestAnimationFrame(() => {
-      resizeCanvas();
-      centerCamera();
-    });
+    scheduleCameraRecenter();
   }
 
   window.onload = () => {
-    setMobileDrawerCollapsed(isMobileViewport(), false);
+    setMobileDrawerCollapsed(isMobileViewport(), false, true);
     resizeCanvas();
     initNewGame();
     requestAnimationFrame(renderLoop);
